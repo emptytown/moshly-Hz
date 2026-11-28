@@ -1,0 +1,113 @@
+// End-to-end check in a real Chromium with a fake microphone fed from WAV files.
+// Usage: node scripts/make-fixtures.mjs fixtures && node scripts/e2e.mjs fixtures [screenshots-dir]
+// Needs Playwright with a Chromium build (not a runtime dependency of the app). Set E2E_URL to test a deployed site.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const fixtures = path.resolve(process.argv[2] ?? 'fixtures');
+const shots = process.argv[3] ? path.resolve(process.argv[3]) : null;
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const PORT = 4174, URL = process.env.E2E_URL ?? `http://127.0.0.1:${PORT}/`;
+const fail = (m) => { console.error('FAIL:', m); process.exitCode = 1; };
+const ok = (m) => console.log('ok  ', m);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const server = process.env.E2E_URL ? { kill() {} } : spawn('node', ['scripts/serve.mjs', 'dist', String(PORT)], { stdio: 'ignore' });
+process.on('exit', () => server.kill());
+for (let i = 0; i < 50; i++) { try { if ((await fetch(URL)).ok) break; } catch { /* starting */ } await sleep(200); }
+
+async function open(file, setup) {
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(fixtures, file)}`, '--autoplay-policy=no-user-gesture-required'] });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, permissions: ['microphone'] });
+  if (setup) await context.addInitScript(setup);
+  const page = await context.newPage();
+  const requests = [], errors = [];
+  page.on('request', (r) => requests.push(r.url().replace(URL, '/')));
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(URL);
+  return { browser, page, requests, errors };
+}
+const readout = async (page) => (await page.locator('.readout').innerText()).replace(/\s+/g, ' ');
+/** Waits for a matching reading, then lets it settle (as a player would) and reads again. */
+async function waitFor(page, re, ms = 15000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { if (re.test(await readout(page))) { await sleep(800); return readout(page); } await sleep(150); }
+  return readout(page);
+}
+const stringMode = (id) => `localStorage.setItem('moshly-hz:settings:v1', JSON.stringify({ tuningId: '${id}' }))`;
+
+/* 1. Chromatic, A2 in tune */
+{
+  const { browser, page, requests, errors } = await open('a2-110.wav');
+  const csp = (await page.request.get(URL)).headers()['content-security-policy'] ?? '';
+  if (/unsafe-eval/.test(csp) || !/script-src 'self'/.test(csp)) fail('page CSP is not strict: ' + csp); else ok('page CSP is strict (no eval)');
+  if (requests.some((u) => /wasm|worker/.test(u))) fail('engine loaded before Start'); else ok('engine and WASM are lazy (not loaded before Start)');
+  const t0 = Date.now();
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  const t = await waitFor(page, /110\.\d Hz/);
+  console.log('     first reading after', Date.now() - t0, 'ms:', t);
+  if (!/^110\.[01]\s*Hz$/.test((await page.locator('.hz').innerText()).trim())) fail('A2 not read as 110.0 Hz: ' + t); else ok('A2 read as 110.0 Hz');
+  if (!/In tune/.test(t) || !/Note A2/i.test(t) || !/Octave 2/i.test(t)) fail('note/octave/in-tune wrong: ' + t); else ok('note A2, octave 2, in tune');
+  if (!/Signal \d+%/i.test(t)) fail('no signal %'); else ok('signal quality shown as %: ' + /Signal (\d+%)/i.exec(t)[1]);
+  const all = await page.locator('body').innerText();
+  if (/\bdB\b/i.test(all)) fail('the page shows dB'); else ok('no dB anywhere on the page');
+  if (shots) await page.screenshot({ path: path.join(shots, '1-chromatic-a2.png') });
+  const before = requests.length; await sleep(1500);
+  if (requests.slice(before).length) fail('network requests while tuning: ' + requests.slice(before)); else ok('zero network requests while tuning');
+  if (errors.length) fail('console errors: ' + errors.join(' | '));
+  await browser.close();
+}
+
+/* 2. Screenshot case: 126 Hz = B2 +35 cents */
+{
+  const { browser, page } = await open('b2-126.wav');
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  const t = await waitFor(page, /12[56]\.\d Hz/);
+  if (!/126\.0 Hz/.test(t) || !/\+35 cents/.test(t) || !/Tune down/.test(t)) fail('126 Hz case: ' + t); else ok('126.0 Hz → B2 +35 cents, tune down');
+  if (shots) await page.screenshot({ path: path.join(shots, '2-chromatic-126hz.png') });
+  await browser.close();
+}
+
+/* 3. Guitar strings: tint colours */
+for (const [file, tint, label] of [['a2-110.wav', 'in', 'green'], ['a2-close.wav', 'close', 'yellow'], ['b2-126.wav', 'off', 'red']]) {
+  const { browser, page } = await open(file, stringMode('gtr-std'));
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  await waitFor(page, /Hz .*cents/);
+  await sleep(600);
+  const got = await page.evaluate(() => document.documentElement.dataset.tint);
+  const active = await page.locator('.string.on small').allInnerTexts();
+  if (got !== tint) fail(`${file}: background ${got}, expected ${tint}`); else ok(`guitar mode ${file}: full-screen background ${label}, active string ${active.join(',')}`);
+  if (shots) await page.screenshot({ path: path.join(shots, `3-guitar-${label}.png`) });
+  await browser.close();
+}
+
+/* 4. 5-string bass low B */
+{
+  const { browser, page } = await open('b0-30.87.wav', stringMode('bass-5'));
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  const t = await waitFor(page, /30\.\d\d Hz/);
+  const active = await page.locator('.string.on small').allInnerTexts();
+  if (!/30\.8[789] Hz/.test(t) || active[0] !== '5') fail('bass B0: ' + t + ' string ' + active); else ok('5-string bass: B0 read as ' + /(30\.\d\d) Hz/.exec(t)[1] + ' Hz on string 5');
+  if (shots) await page.screenshot({ path: path.join(shots, '4-bass5-b0.png') });
+  await browser.close();
+}
+
+/* 5. Traditional instrument picker */
+{
+  const { browser, page } = await open('a2-110.wav');
+  await page.getByRole('button', { name: /Chromatic/ }).click();
+  await page.getByPlaceholder('Search').fill('braguesa');
+  await page.getByRole('button', { name: /Viola braguesa · Moda nova/ }).click();
+  const mode = await page.locator('.mode').innerText();
+  if (!/braguesa/i.test(mode)) fail('picker did not switch: ' + mode); else ok('instrument picker: ' + mode);
+  if (shots) { await page.getByRole('button', { name: /braguesa/i }).click(); await page.getByPlaceholder('Search').fill(''); await page.screenshot({ path: path.join(shots, '5-picker.png') }); }
+  await browser.close();
+}
+
+server.kill();
+console.log(process.exitCode ? 'E2E FAILED' : 'E2E PASSED');
