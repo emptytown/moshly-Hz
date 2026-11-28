@@ -1,6 +1,6 @@
-import './document-shim'; // must stay the first import
-import { loadEssentia } from './loader';
-import { PitchEngine, RING_SIZE, type RawFrame } from './pitch';
+import './tonic/document-shim'; // must stay the first import
+import { loadEssentia } from './tonic/loader';
+import { PitchEngine, RING_SIZE, type RawFrame } from './tonic/pitch';
 
 export type WorkerIn = { type: 'start'; sampleRate: number; port: MessagePort } | { type: 'stop' };
 export type WorkerOut = { type: 'ready' } | { type: 'frame'; frame: RawFrame } | { type: 'error'; message: string };

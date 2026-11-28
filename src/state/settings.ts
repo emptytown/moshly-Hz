@@ -1,3 +1,4 @@
+import type { ChannelMode } from '../audio/session';
 import type { Notation } from '../tuner/notes';
 import { CHROMATIC, tuningById } from '../tuner/tunings';
 
@@ -8,9 +9,14 @@ export interface Settings {
   tolerance: number;
   tuningId: string;
   keepAwake: boolean;
+  /** Chosen audio input (microphone, interface, line-in); null = system default. */
+  inputId: string | null;
+  /** Last known label of that input, shown before permission is granted again. */
+  inputLabel: string | null;
+  channel: ChannelMode;
 }
 
-export const DEFAULTS: Settings = { a4: 440, notation: 'sharp', tolerance: 3, tuningId: CHROMATIC, keepAwake: true };
+export const DEFAULTS: Settings = { a4: 440, notation: 'sharp', tolerance: 3, tuningId: CHROMATIC, keepAwake: true, inputId: null, inputLabel: null, channel: 'auto' };
 export const A4_MIN = 415, A4_MAX = 466;
 const KEY = 'moshly-hz:settings:v1';
 
@@ -22,6 +28,8 @@ export function loadSettings(): Settings {
     if (!(s.a4 >= A4_MIN && s.a4 <= A4_MAX)) s.a4 = DEFAULTS.a4;
     if (!['sharp', 'flat', 'solfege'].includes(s.notation)) s.notation = DEFAULTS.notation;
     if (![2, 3, 5].includes(s.tolerance)) s.tolerance = DEFAULTS.tolerance;
+    if (!['auto', 0, 1].includes(s.channel as never)) s.channel = 'auto';
+    if (typeof s.inputId !== 'string') { s.inputId = null; s.inputLabel = null; }
     if (s.tuningId !== CHROMATIC && !tuningById(s.tuningId)) s.tuningId = CHROMATIC;
     return s;
   } catch { return { ...DEFAULTS }; }

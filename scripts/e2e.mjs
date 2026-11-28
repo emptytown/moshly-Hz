@@ -109,5 +109,28 @@ for (const [file, tint, label] of [['a2-110.wav', 'in', 'green'], ['a2-close.wav
   await browser.close();
 }
 
+/* 6. Line input on a 2-channel interface: the guitar is on input 2 only */
+{
+  const { browser, page } = await open('e2e-input2.wav'.replace('e2e', 'e2'));
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  const t = await waitFor(page, /82\.\d\d Hz/);
+  const chip = (await page.locator('.chip-in').innerText()).replace(/\s+/g, ' ');
+  if (!/82\.4[01] Hz/.test(t)) fail('input 2 not followed in Auto: ' + t + ' | ' + chip); else ok('interface input 2 followed automatically: ' + /(82\.\d\d) Hz/.exec(t)[1] + ' Hz, chip "' + chip + '"');
+  if (/Auto/.test(chip)) {
+    await page.locator('.chip-in').click();
+    const names = await page.locator('.in-item b').allInnerTexts();
+    ok('input picker lists: ' + names.join(' | '));
+    await page.getByRole('radio', { name: 'Input 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await sleep(2500);
+    const after = (await page.locator('.hz').innerText()).trim();
+    if (/82\./.test(after)) fail('forcing input 1 still reads input 2: ' + after); else ok('forcing input 1 (silent) stops the reading: "' + after.replace(/\s+/g, ' ') + '"');
+  } else console.log('     note: this Chromium delivered the fake input as mono, channel picker not shown');
+  if (shots) await page.screenshot({ path: path.join(shots, '6-interface-input2.png') });
+  const foot = await page.locator('footer').innerText();
+  if (!/Tonic engine \d+\.\d+\.\d+/.test(foot)) fail('engine version missing in footer'); else ok('footer shows ' + /Tonic engine [\d.]+/.exec(foot)[0]);
+  await browser.close();
+}
+
 server.kill();
 console.log(process.exitCode ? 'E2E FAILED' : 'E2E PASSED');

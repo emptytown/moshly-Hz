@@ -1,0 +1,16 @@
+{
+  "repo": "emptytown/moshly-tonic",
+  "ref": "claude/brave-hamilton-iu9ug1",
+  "sha": "195802a3c40e15a8cb740d54831f032a05c2ce4a",
+  "version": "0.2.0",
+  "essentia": "^0.1.3",
+  "files": [
+    "document-shim.ts",
+    "essentia.d.ts",
+    "index.ts",
+    "loader.ts",
+    "pitch.ts",
+    "types.ts",
+    "version.ts"
+  ]
+}
