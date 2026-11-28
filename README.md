@@ -64,7 +64,9 @@ Tonic commit and engine version, which the footer shows.
 One-time setup:
 1. In moshly-Hz: Settings → Actions → General → allow GitHub Actions to **create pull requests**.
 2. In moshly-tonic: secret `MOSHLY_DISPATCH_TOKEN` (fine-grained token, only `emptytown/moshly-Hz`, *Contents: read and write*) for the instant trigger.
-3. Until `engine/` is on Tonic's default branch, set the Hz repository variable `TONIC_ENGINE_REF` to the Tonic branch that has it.
+3. Optional: the repository variable `TONIC_ENGINE_REF` makes the daily run follow another Tonic branch instead of its default one.
+
+A PR is opened only when the engine files or the essentia.js version actually change; other Tonic commits are ignored.
 
 ## Load and privacy rules
 

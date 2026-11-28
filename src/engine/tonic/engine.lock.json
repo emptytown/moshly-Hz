@@ -1,7 +1,7 @@
 {
   "repo": "emptytown/moshly-tonic",
-  "ref": "claude/brave-hamilton-iu9ug1",
-  "sha": "195802a3c40e15a8cb740d54831f032a05c2ce4a",
+  "ref": "HEAD",
+  "sha": "4c8694069eaaad6dfac84ba0a36fc6a380a39b43",
   "version": "0.2.0",
   "essentia": "^0.1.3",
   "files": [
