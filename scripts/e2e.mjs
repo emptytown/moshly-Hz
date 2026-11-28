@@ -51,7 +51,7 @@ const stringMode = (id) => `localStorage.setItem('moshly-hz:settings:v1', JSON.s
   await page.getByRole('button', { name: 'Start tuning' }).click();
   const t = await waitFor(page, /110\.\d Hz/);
   console.log('     first reading after', Date.now() - t0, 'ms:', t);
-  if (!/^110\.[01] Hz/.test(t)) fail('A2 not read as 110.0 Hz: ' + t); else ok('A2 read as 110.0 Hz');
+  if (!/^110\.[01]\s*Hz$/.test((await page.locator('.hz').innerText()).trim())) fail('A2 not read as 110.0 Hz: ' + t); else ok('A2 read as 110.0 Hz');
   if (!/In tune/.test(t) || !/Note A2/i.test(t) || !/Octave 2/i.test(t)) fail('note/octave/in-tune wrong: ' + t); else ok('note A2, octave 2, in tune');
   if (!/Signal \d+%/i.test(t)) fail('no signal %'); else ok('signal quality shown as %: ' + /Signal (\d+%)/i.exec(t)[1]);
   const all = await page.locator('body').innerText();

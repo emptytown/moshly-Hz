@@ -95,22 +95,39 @@ export function App() {
   const dir = !v ? '' : state === 'in' ? 'In tune' : v.cents < 0 ? 'Tune up' : 'Tune down';
 
   const tint = tuning && v && !v.reading.held ? state : 'idle';
+  const aura = v && !v.reading.held ? state : 'idle';
   useEffect(() => {
     document.documentElement.dataset.tint = tint;
-    const colors: Record<string, string> = { idle: '#0E0F14', off: '#3B1217', close: '#3A2F0C', in: '#0F3A22' };
+    const colors: Record<string, string> = { idle: '#0E0F14', off: '#2A0E13', close: '#2A220B', in: '#0B2A19' };
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', colors[tint] ?? colors.idle);
   }, [tint]);
 
+  // A string counts as tuned once it has sat in the green for half a second. A short tick on phones that can vibrate.
+  const [done, setDone] = useState<number[]>([]);
+  useEffect(() => setDone([]), [settings.tuningId]);
+  const inKey = state === 'in' && v && tuning ? (tuning.octaveFree ? v.sameNote : [v.course!]).join(',') : '';
+  useEffect(() => {
+    if (!inKey) return;
+    const id = setTimeout(() => {
+      setDone((d) => { const add = inKey.split(',').map(Number).filter((n) => !d.includes(n)); if (add.length) try { navigator.vibrate?.(12); } catch { /* not allowed */ } return add.length ? [...d, ...add] : d; });
+    }, 500);
+    return () => clearTimeout(id);
+  }, [inKey]);
+
   return (
     <div class={`app${tuning ? ` tint tint-${tint}` : ''}`}>
+      <div class={`aura aura-${aura}${tuning ? ' strong' : ''}`} aria-hidden="true"><i class="a-idle" /><i class="a-off" /><i class="a-close" /><i class="a-in" /></div>
       <header class="top">
         <button class="mode" onClick={() => setSheet('mode')} aria-haspopup="dialog">
+          <svg class="mode-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">{tuning
+            ? <path d="M7 3v18M11 3v18M15 3v18M19 3v18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            : <path d="M3 12h2l2-6 3 12 3-15 3 15 2-6h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />}</svg>
           <span class="clip">{modeName}</span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
         <div class="brand" aria-label="Hz, a Moshly app"><span class="mark">Hz</span></div>
         <button class="icon" onClick={() => setSheet('settings')} aria-label="Settings">
-          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M10.3 2.5h3.4l.5 2.6a7.5 7.5 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.8a7.6 7.6 0 0 1 0 2.2l2 1.8-1.7 2.9-2.5-.9a7.5 7.5 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a7.5 7.5 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.8a7.6 7.6 0 0 1 0-2.2l-2-1.8 1.7-2.9 2.5.9a7.5 7.5 0 0 1 1.9-1.1z" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M10.3 2.5h3.4l.5 2.6a7.5 7.5 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.8a7.6 7.6 0 0 1 0 2.2l2 1.8-1.7 2.9-2.5-.9a7.5 7.5 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a7.5 7.5 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.8a7.6 7.6 0 0 1 0-2.2l-2-1.8 1.7-2.9 2.5.9a7.5 7.5 0 0 1 1.9-1.1z" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
         </button>
       </header>
 
@@ -119,7 +136,11 @@ export function App() {
           <Strip live={live} notation={settings.notation} />
           {!running && (
             <div class="start">
-              <button class="btn primary big" onClick={start} disabled={starting}>{starting ? 'Starting…' : 'Start tuning'}</button>
+              <div class="pulse" aria-hidden="true"><i /><i /><i /></div>
+              <button class="btn primary big" onClick={start} disabled={starting}>
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+                {starting ? 'Starting…' : 'Start tuning'}
+              </button>
               <p class="muted">Uses your microphone. Sound is analysed on this device and never uploaded or recorded.</p>
             </div>
           )}
@@ -129,34 +150,36 @@ export function App() {
           <div class="strings" role="group" aria-label="Strings. Tap one to lock it, tap again for automatic.">
             {tuning.courses.map((c) => {
               const active = v ? (tuning.octaveFree ? v.sameNote.includes(c.number) : v.course === c.number) : false;
+              const p = noteParts(c.notes[0], settings.notation);
               return (
                 <button
-                  class={`string${active ? ' on' : ''}${locked === c.number ? ' locked' : ''}${active && state === 'in' ? ' ok' : ''}`}
+                  class={`string${active ? ` on ${state}` : ''}${locked === c.number ? ' locked' : ''}${done.includes(c.number) ? ' done' : ''}`}
                   aria-pressed={locked === c.number}
+                  aria-label={`String ${c.number}, ${noteLabel(c.notes[0], settings.notation, !tuning.octaveFree)}${done.includes(c.number) ? ', tuned' : ''}`}
                   onClick={() => setLocked((l) => (l === c.number ? null : c.number))}
                 >
+                  <span class="peg"><b>{p.name}<sup>{p.accidental}</sup>{!tuning.octaveFree && <sub>{p.octave}</sub>}</b></span>
                   <small>{c.number}</small>
-                  <b>{noteLabel(c.notes[0], settings.notation, !tuning.octaveFree)}</b>
                 </button>
               );
             })}
           </div>
         )}
-        {tuning && <p class="hint">{locked ? `String ${locked} locked · tap it again for automatic` : tuning.octaveFree ? 'Automatic · matched by note in any octave (courses in octaves tune either string)' : 'Automatic string detection · tap a string to lock it'}</p>}
+        {tuning && <p class="hint">{locked ? `String ${locked} locked · tap it again for automatic` : tuning.octaveFree ? 'Automatic · matched by note in any octave' : 'Automatic string detection · tap a string to lock it'}</p>}
 
-        <section class={`readout ${state}`} aria-live="polite">
+        <section class={`readout ${state}${v?.reading.held ? ' held' : ''}`} aria-live="polite">
           <Gauge cents={v ? v.cents : null} state={state} tolerance={settings.tolerance} />
-          <div class="hz mono">{v ? <>{fmtHz(v.reading.hz)}<span> Hz</span></> : <span class="dim">— Hz</span>}</div>
-          <div class="cents mono">{v ? `${fmtCents(v.cents)} cents · ${dir}` : running ? 'Play a single note' : ' '}</div>
+          <div class="hz mono">{v ? <>{fmtHz(v.reading.hz)}<span class="unit">Hz</span></> : <span class="dim">—<span class="unit">Hz</span></span>}</div>
+          <div class="cents mono">{v ? <><b>{fmtCents(v.cents)}</b> cents<i>{dir}</i></> : <span class="idle">{running ? 'Play a single note' : ' '}</span>}</div>
           <dl class="stats">
             <div><dt>Note</dt><dd>{v ? <NoteName midi={v.targetMidi} notation={settings.notation} /> : '—'}</dd></div>
             <div><dt>Octave</dt><dd class="mono">{v ? octaveOf(v.reading.midi) : '—'}</dd></div>
-            <div><dt>Target</dt><dd class="mono">{v ? `${fmtHz(hzFromMidi(v.targetMidi, settings.a4))} Hz` : '—'}</dd></div>
-            <div><dt>Signal</dt><dd class="mono">{v ? <>{v.reading.quality}% <small>{qualityWord(v.reading.quality)}</small></> : '—'}</dd></div>
+            <div><dt>Target</dt><dd class="mono">{v ? <>{fmtHz(hzFromMidi(v.targetMidi, settings.a4))}<small class="u"> Hz</small></> : '—'}</dd></div>
+            <div><dt>Signal</dt><dd class="mono">{v ? <>{v.reading.quality}%<Bars q={v.reading.quality} /><small>{qualityWord(v.reading.quality)}</small></> : '—'}</dd></div>
           </dl>
           {v?.reading.clipped && <p class="note warn-text">Input is clipping: move the instrument a little further from the mic.</p>}
           {error && <p class="error" role="alert">{error}</p>}
-          {running && <button class="btn sm" onClick={stop}>Stop</button>}
+          {running && <button class="btn ghost sm" onClick={stop}>Stop</button>}
         </section>
       </main>
 
@@ -168,6 +191,12 @@ export function App() {
       {sheet === 'settings' && <SettingsSheet s={settings} set={set} onClose={() => setSheet(null)} />}
     </div>
   );
+}
+
+/** Five little bars for the signal %. A trust meter, not a volume meter. */
+function Bars({ q }: { q: number }) {
+  const lit = Math.round(q / 20);
+  return <span class={`bars q${q >= 75 ? 'hi' : q >= 45 ? 'mid' : 'lo'}`} aria-hidden="true">{[1, 2, 3, 4, 5].map((i) => <i class={i <= lit ? 'l' : ''} style={{ height: `${4 + i * 2}px` }} />)}</span>;
 }
 
 function NoteName({ midi, notation }: { midi: number; notation: Notation }) {

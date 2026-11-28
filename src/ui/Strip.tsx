@@ -49,48 +49,77 @@ export function Strip({ live, notation }: { live: { current: StripTarget }; nota
       const span = Math.ceil(cx / pps) + 1;
       const base = Math.round(pos);
 
-      // Ticks every 10 cents; tall on each note, medium on the half-way point.
+      const col = t.state === 'in' ? colors.in : t.state === 'idle' ? colors.idle : t.state === 'close' ? colors.close : colors.off;
+      const lens = (x: number) => Math.max(0, 1 - Math.abs(x - cx) / (w / 2)); // 1 at the needle, 0 at the edges
+
+      // Distance band: from the target note to the needle, in the state colour, so "how far" reads at a glance.
+      if (active && t.targetMidi != null) {
+        const tx = cx + (t.targetMidi - pos) * pps;
+        const x0 = Math.min(tx, cx), x1 = Math.max(tx, cx);
+        if (x1 - x0 > 1) {
+          g.fillStyle = col; g.globalAlpha = t.held ? 0.12 : 0.22;
+          roundRect(g, x0, rulerY - 5, x1 - x0, 10, 5); g.fill();
+        }
+        g.globalAlpha = 1;
+      }
+
+      // Ticks every 10 cents; tall on each note, medium on the half-way point. Taller and brighter near the needle.
       g.lineCap = 'round';
       for (let c = (base - span) * 10; c <= (base + span) * 10; c++) {
         const x = cx + (c / 10 - pos) * pps;
         if (x < -2 || x > w + 2) continue;
         const k = ((c % 10) + 10) % 10;
-        const len = k === 0 ? 34 : k === 5 ? 20 : 12;
-        g.strokeStyle = colors.tick; g.globalAlpha = (active ? 1 : 0.5) * (k === 0 ? 0.95 : 0.55);
+        const l = lens(x);
+        const len = (k === 0 ? 30 : k === 5 ? 18 : 10) * (0.7 + 0.5 * l);
+        g.strokeStyle = colors.tick; g.globalAlpha = (active ? 1 : 0.55) * (k === 0 ? 0.9 : 0.45) * (0.25 + 0.75 * l);
         g.lineWidth = k === 0 ? 2 : 1.25;
         g.beginPath(); g.moveTo(x, rulerY - len / 2); g.lineTo(x, rulerY + len / 2); g.stroke();
       }
       g.globalAlpha = 1;
 
-      // Note labels, letter big and the accidental and octave small.
-      const big = Math.round(Math.min(64, Math.max(40, pps * 0.6)));
+      // Note labels with a lens: biggest and brightest at the needle, smaller towards the edges.
+      const big = Math.round(Math.min(68, Math.max(42, pps * 0.62)));
+      const font = css('--font-sans');
       for (let n = base - span; n <= base + span; n++) {
         const x = cx + (n - pos) * pps;
         if (x < -pps || x > w + pps) continue;
         const p = noteParts(n, notationRef.current);
         const on = n === nearest && active;
+        const l = lens(x);
+        const size = big * (0.62 + 0.38 * l) * (p.name.length > 1 ? 0.72 : 1);
         g.fillStyle = on ? colors.text : colors.dim;
-        g.globalAlpha = on ? 1 : active ? 0.75 : 0.45;
-        g.font = `700 ${p.name.length > 1 ? big * 0.7 : big}px ${css('--font-sans')}`;
+        g.globalAlpha = on ? 1 : (active ? 0.85 : 0.55) * (0.2 + 0.8 * l);
+        if (on && t.state === 'in' && !t.held) { g.shadowColor = colors.in; g.shadowBlur = 22; }
+        g.font = `${on ? 800 : 700} ${size}px ${font}`;
         g.textAlign = 'center'; g.textBaseline = 'alphabetic';
         const nameW = g.measureText(p.name).width;
-        g.fillText(p.name, x, labelY + big * 0.35);
-        g.font = `600 ${Math.round(big * 0.34)}px ${css('--font-sans')}`;
+        const baseY = labelY + size * 0.35;
+        g.fillText(p.name, x, baseY);
+        g.shadowBlur = 0;
+        g.font = `600 ${Math.round(size * 0.34)}px ${font}`;
         g.textAlign = 'left';
-        if (p.accidental) g.fillText(p.accidental, x + nameW / 2 + 2, labelY - big * 0.12);
-        g.fillText(String(p.octave), x + nameW / 2 + 2, labelY + big * 0.35);
+        if (p.accidental) g.fillText(p.accidental, x + nameW / 2 + 2, baseY - size * 0.5);
+        g.globalAlpha *= 0.7;
+        g.fillText(String(p.octave), x + nameW / 2 + 2, baseY);
       }
       g.globalAlpha = 1;
 
-      // Fixed needle with triangles top and bottom.
-      const col = t.state === 'in' ? colors.in : t.state === 'idle' ? colors.idle : t.state === 'close' ? colors.close : colors.off;
+      // Soft fade at both edges.
+      g.globalCompositeOperation = 'destination-in';
+      const fade = g.createLinearGradient(0, 0, w, 0);
+      fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(0.16, 'rgba(0,0,0,1)'); fade.addColorStop(0.84, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = fade; g.fillRect(0, 0, w, h);
+      g.globalCompositeOperation = 'source-over';
+
+      // Fixed needle with rounded triangles top and bottom, glowing in the state colour.
       const top = h * 0.08, bot = h * 0.92;
-      g.globalAlpha = t.held ? 0.55 : 1;
-      if (t.state === 'in') { g.shadowColor = col; g.shadowBlur = 14; }
-      g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(cx, top + 10); g.lineTo(cx, bot - 10); g.stroke();
-      g.beginPath(); g.moveTo(cx - 10, top - 4); g.lineTo(cx + 10, top - 4); g.lineTo(cx, top + 14); g.closePath(); g.fill();
-      g.beginPath(); g.moveTo(cx - 10, bot + 4); g.lineTo(cx + 10, bot + 4); g.lineTo(cx, bot - 14); g.closePath(); g.fill();
+      g.globalAlpha = t.held ? 0.5 : 1;
+      g.shadowColor = col; g.shadowBlur = t.state === 'idle' ? 0 : t.state === 'in' ? 20 : 10;
+      g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2.5; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(cx, top + 12); g.lineTo(cx, bot - 12); g.stroke();
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(cx - 9, top - 3); g.lineTo(cx + 9, top - 3); g.lineTo(cx, top + 12); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(cx - 9, bot + 3); g.lineTo(cx + 9, bot + 3); g.lineTo(cx, bot - 12); g.closePath(); g.fill(); g.stroke();
       g.shadowBlur = 0; g.globalAlpha = 1;
 
       raf = requestAnimationFrame(draw);
@@ -100,4 +129,11 @@ export function Strip({ live, notation }: { live: { current: StripTarget }; nota
   }, []);
 
   return <canvas ref={canvas} class="strip" role="img" aria-label="Pitch ruler. The played pitch sits under the centre needle." />;
+}
+
+function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + rr, y); g.arcTo(x + w, y, x + w, y + h, rr); g.arcTo(x + w, y + h, x, y + h, rr); g.arcTo(x, y + h, x, y, rr); g.arcTo(x, y, x + w, y, rr);
+  g.closePath();
 }
