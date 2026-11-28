@@ -7,12 +7,15 @@ fs.mkdirSync(dir, { recursive: true });
 const SR = 48000;
 
 /** channels: 1 = mono; 2 = stereo with the tone only on input 2 (an instrument on the second input of an interface). */
-function wav(name, hz, seconds = 4, channels = 1) {
+function wav(name, hz, seconds = 4, channels = 1, wobble = 0) {
   const n = SR * seconds;
   const pcm = Buffer.alloc(n * 2 * channels);
+  let ph = 0;
   for (let i = 0; i < n; i++) {
+    // vibrato: ±wobble cents at 4 Hz, phase-continuous (a real string drifting around the note)
+    ph += (2 * Math.PI * hz * 2 ** ((wobble * Math.sin((2 * Math.PI * 4 * i) / SR)) / 1200)) / SR;
     let x = 0;
-    for (let k = 1; k <= 8; k++) x += ((k === 1 ? 0.5 : 1) / k) * Math.sin((2 * Math.PI * hz * k * i) / SR + k);
+    for (let k = 1; k <= 8; k++) x += ((k === 1 ? 0.5 : 1) / k) * Math.sin(ph * k + k);
     const v = Math.round(Math.max(-1, Math.min(1, x * 0.18)) * 32767);
     if (channels === 1) pcm.writeInt16LE(v, i * 2);
     else { pcm.writeInt16LE(0, i * 4); pcm.writeInt16LE(v, i * 4 + 2); }
@@ -28,5 +31,6 @@ wav('a2-110.wav', 110);        // A2 in tune
 wav('a2-close.wav', 110.6);    // A2 +9.4 cents
 wav('b2-126.wav', 126);        // B2 +35 cents (the reference screenshot)
 wav('b0-30.87.wav', 30.87);    // lowest string of a 5-string bass
+wav('a2-wobble.wav', 110, 4, 1, 6); // A2 wavering ±6 cents: green must hold, not flicker
 wav('e2-input2.wav', 82.41, 4, 2); // stereo interface, guitar low E on input 2 only
 console.log('fixtures written to', dir);

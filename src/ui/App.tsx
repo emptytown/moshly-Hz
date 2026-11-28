@@ -6,8 +6,10 @@ import { A4_MAX, A4_MIN, loadSettings, saveSettings, type Settings } from '../st
 import { centsBetween, fmtCents, fmtHz, hzFromMidi, noteLabel, noteParts, octaveOf, type Notation } from '../tuner/notes';
 import { CHROMATIC, GROUPS, TUNINGS, coursesWithNote, nearestString, tuningById, type Tuning } from '../tuner/tunings';
 import { Tracker, qualityWord, type Reading } from '../tuner/tracker';
+import { GreenLatch } from '../tuner/latch';
 import { Gauge } from './Gauge';
 import { Strip, type NeedleState, type StripTarget } from './Strip';
+import { Strobe } from './Strobe';
 
 const SOURCE_URL = 'https://github.com/emptytown/moshly-Hz';
 const UI_HZ = 12; // text readouts refresh at most this often so the digits stay readable
@@ -27,6 +29,8 @@ export function App() {
   const live = useRef<StripTarget>({ midi: null, targetMidi: null, state: 'idle', held: false });
   const lastUi = useRef(0);
   const shown = useRef(false);
+  const latch = useRef(new GreenLatch());
+  const latched = useRef<NeedleState>('idle');
   const wake = useRef<any>(null);
   const [inputs, setInputs] = useState<InputDevice[]>([]);
   const [channels, setChannels] = useState(1);
@@ -53,10 +57,17 @@ export function App() {
   const stateOf = (v: View | null, tol: number): NeedleState => (!v ? 'idle' : Math.abs(v.cents) <= tol ? 'in' : Math.abs(v.cents) <= 15 ? 'close' : 'off');
 
   function onFrame(f: RawFrame) {
-    const r = tracker.current.push(f, performance.now());
-    const v = view(r);
-    live.current = { midi: r?.midi ?? null, targetMidi: v?.targetMidi ?? null, state: stateOf(v, ctx.current.settings.tolerance), held: !!r?.held };
     const now = performance.now();
+    const r = tracker.current.push(f, now);
+    const v = view(r);
+    // Strict to enter green, forgiving to leave it (see tuner/latch.ts). While a note is held after it died, keep the last colour.
+    if (!v) { latch.current.reset(); latched.current = 'idle'; }
+    else if (!v.reading.held) {
+      const green = latch.current.update(v.cents, v.targetMidi, ctx.current.settings.tolerance, now);
+      const base = stateOf(v, ctx.current.settings.tolerance);
+      latched.current = green ? 'in' : base === 'in' ? 'close' : base;
+    }
+    live.current = { midi: r?.midi ?? null, targetMidi: v?.targetMidi ?? null, state: latched.current, held: !!r?.held, cents: v?.cents ?? null };
     if (now - lastUi.current > 1000 / UI_HZ || !!r !== shown.current) { lastUi.current = now; shown.current = !!r; setReading(r); }
   }
 
@@ -94,7 +105,7 @@ export function App() {
 
   function stop() {
     session.current?.stop(); session.current = null;
-    tracker.current.reset(); live.current = { midi: null, targetMidi: null, state: 'idle', held: false };
+    tracker.current.reset(); latch.current.reset(); latched.current = 'idle'; live.current = { midi: null, targetMidi: null, state: 'idle', held: false };
     setRunning(false); setReading(null); shown.current = false;
   }
 
@@ -118,7 +129,7 @@ export function App() {
   }, []);
 
   const v = view(reading);
-  const state = stateOf(v, settings.tolerance);
+  const state: NeedleState = v ? latched.current : 'idle';
   const modeName = tuning ? tuning.name : 'Chromatic';
   const dir = !v ? '' : state === 'in' ? 'In tune' : v.cents < 0 ? 'Tune up' : 'Tune down';
 
@@ -161,7 +172,15 @@ export function App() {
 
       <main>
         <section class="stage" aria-live="off">
-          <Strip live={live} notation={settings.notation} />
+          {settings.view === 'strobe' ? <Strobe live={live} notation={settings.notation} /> : <Strip live={live} notation={settings.notation} />}
+          <div class="viewsw" role="radiogroup" aria-label="Display">
+            <button role="radio" aria-checked={settings.view === 'ruler'} class={settings.view === 'ruler' ? 'on' : ''} onClick={() => set({ view: 'ruler' })} aria-label="Ruler" title="Ruler">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4 15v3M8 14v4M16 14v4M20 15v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </button>
+            <button role="radio" aria-checked={settings.view === 'strobe'} class={settings.view === 'strobe' ? 'on' : ''} onClick={() => set({ view: 'strobe' })} aria-label="Strobe" title="Strobe">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3M9 6h3M15 6h3M3 12h2M7 12h2M11 12h2M15 12h2M19 12h2M3 18h1.5M6 18h1.5M9 18h1.5M12 18h1.5M15 18h1.5M18 18h1.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
+            </button>
+          </div>
           {!running && (
             <div class="start">
               <div class="pulse" aria-hidden="true"><i /><i /><i /></div>
@@ -336,8 +355,10 @@ function SettingsSheet({ s, set, onClose, inputs, channels, running, onInput, on
         </div>
       </div>
       <div class="field"><span>Note names</span><Seg label="Note names" value={s.notation} onChange={(notation) => set({ notation })} options={[['sharp', 'C♯ D'], ['flat', 'D♭ D'], ['solfege', 'Dó Ré Mi']] as [Notation, string][]} /></div>
+      <div class="field"><span>Display</span><Seg label="Display" value={s.view} onChange={(view) => set({ view })} options={[['ruler', 'Ruler'], ['strobe', 'Strobe']] as ['ruler' | 'strobe', string][]} /></div>
       <div class="field"><span>In tune within</span><Seg label="In tune within" value={s.tolerance} onChange={(tolerance) => set({ tolerance })} options={[[2, '±2 ¢'], [3, '±3 ¢'], [5, '±5 ¢']]} /></div>
       <label class="field toggle"><span>Keep screen on while tuning</span><input type="checkbox" checked={s.keepAwake} onChange={(e) => set({ keepAwake: (e.target as HTMLInputElement).checked })} /></label>
+      <p class="muted">Green turns on inside this window and holds while the note stays audibly in tune, so small wobbles of a real string do not flicker. Strobe shows even 1 cent as a slow drift.</p>
       <p class="muted">Signal % is how far the reading can be trusted: steadiness of the pitch, how clean the harmonics are and whether the input is strong enough. It is not a volume meter.</p>
     </Sheet>
   );

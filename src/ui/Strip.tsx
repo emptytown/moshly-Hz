@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { noteParts, type Notation } from '../tuner/notes';
 
 export type NeedleState = 'idle' | 'off' | 'close' | 'in';
-export interface StripTarget { midi: number | null; targetMidi: number | null; state: NeedleState; held: boolean }
+export interface StripTarget { midi: number | null; targetMidi: number | null; state: NeedleState; held: boolean; cents?: number | null }
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 

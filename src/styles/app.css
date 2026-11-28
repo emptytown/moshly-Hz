@@ -195,3 +195,9 @@ footer { opacity: .8; }
 .in-item svg { flex: none; color: var(--color-text-secondary); }
 .in-item span { display: grid; gap: 1px; min-width: 0; } .in-item b { font-size: 14px; font-weight: 600; } .in-item small { font-size: 12px; color: var(--color-text-tertiary); }
 .in-item.on { border-color: var(--color-border-accent); background: var(--color-accent-subtle); } .in-item.on svg { color: var(--color-accent-hover); }
+
+/* Display switch (ruler / strobe), top-right of the stage */
+.viewsw { position: absolute; top: 0; right: 0; z-index: 2; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(27, 30, 46, .55); border: 1px solid rgba(255, 255, 255, .08); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.viewsw button { display: grid; place-items: center; width: 34px; height: 30px; border: 0; border-radius: 999px; background: transparent; color: var(--color-text-tertiary); }
+.viewsw button.on { background: var(--color-accent-subtle); color: var(--color-text-primary); }
+.start ~ .viewsw, .stage:has(.start) .viewsw { display: none; }

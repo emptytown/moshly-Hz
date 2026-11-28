@@ -16,6 +16,11 @@ Licensed AGPL-3.0 (see [Licence](#licence)).
     guzheng (D pentatonic), koto (hirajōshi), oud (Arabic).
   - Other: ukulele, violin, viola, cello, banjo.
 - **Full-screen colour in string modes:** red = out of tune (more than 15 cents), yellow = getting close, green = in tune.
+  **Green is strict to enter, forgiving to leave** (`src/tuner/latch.ts`): it turns on within the in-tune window (±3 cents by default)
+  and holds while the note stays within max(2 × window, 8 cents); it lets go only after 450 ms outside that band, or 150 ms beyond 20 cents.
+  Vibrato, pick attack and a fading string no longer make it flicker (a ±6 cent wobble stays 100 % green in the browser check).
+- **Two displays** (switch at the top right of the stage, or in Settings): the **ruler**, and a **strobe** whose three rows of bands
+  stand still when in tune and drift right when sharp, left when flat, at a speed proportional to the error (1 cent is a slow, visible drift).
 - **Settings:** reference A4 from 415 to 466 Hz, note names (C♯ / D♭ / Dó Ré Mi), in-tune window (±2, ±3, ±5 cents), keep screen on.
 - **Any input:** the device microphone, a headset, or a **line / instrument input** through an audio interface or adapter
   (pick it under Settings → Input; the choice is remembered). On a 2-channel interface, **Auto** follows the input that carries

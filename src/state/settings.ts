@@ -14,9 +14,11 @@ export interface Settings {
   /** Last known label of that input, shown before permission is granted again. */
   inputLabel: string | null;
   channel: ChannelMode;
+  /** Ruler (sliding notes under a needle) or strobe (moving bands, still when in tune). */
+  view: 'ruler' | 'strobe';
 }
 
-export const DEFAULTS: Settings = { a4: 440, notation: 'sharp', tolerance: 3, tuningId: CHROMATIC, keepAwake: true, inputId: null, inputLabel: null, channel: 'auto' };
+export const DEFAULTS: Settings = { a4: 440, notation: 'sharp', tolerance: 3, tuningId: CHROMATIC, keepAwake: true, inputId: null, inputLabel: null, channel: 'auto', view: 'ruler' };
 export const A4_MIN = 415, A4_MAX = 466;
 const KEY = 'moshly-hz:settings:v1';
 
@@ -28,6 +30,7 @@ export function loadSettings(): Settings {
     if (!(s.a4 >= A4_MIN && s.a4 <= A4_MAX)) s.a4 = DEFAULTS.a4;
     if (!['sharp', 'flat', 'solfege'].includes(s.notation)) s.notation = DEFAULTS.notation;
     if (![2, 3, 5].includes(s.tolerance)) s.tolerance = DEFAULTS.tolerance;
+    if (s.view !== 'ruler' && s.view !== 'strobe') s.view = 'ruler';
     if (!['auto', 0, 1].includes(s.channel as never)) s.channel = 'auto';
     if (typeof s.inputId !== 'string') { s.inputId = null; s.inputLabel = null; }
     if (s.tuningId !== CHROMATIC && !tuningById(s.tuningId)) s.tuningId = CHROMATIC;
