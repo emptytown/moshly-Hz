@@ -179,3 +179,7 @@ footer { opacity: .8; }
 .sheet { padding-top: 0; }
 .sheet > .row:first-child { position: sticky; top: 0; z-index: 1; padding: 18px 0 12px; margin-bottom: -8px; background: linear-gradient(rgba(27, 30, 46, .98) 75%, rgba(27, 30, 46, 0)); }
 .hz .dim { color: var(--color-text-tertiary); opacity: .45; font-weight: 200; }
+/* Hz reading a little quieter: the ruler and the colour lead, the number confirms. */
+.hz { font-size: clamp(42px, 11.5vw, 56px); font-weight: 300; color: rgba(230, 231, 235, .82); letter-spacing: -.035em; }
+.hz .unit { font-size: .38em; color: var(--color-text-tertiary); }
+.readout.in .hz { text-shadow: 0 0 18px rgba(74, 222, 128, .25); animation: none; }
