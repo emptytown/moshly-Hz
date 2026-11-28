@@ -1,4 +1,4 @@
-import type { RawFrame } from '../engine/pitch';
+import type { RawFrame } from '../engine/tonic/pitch';
 import { midiFromHz } from './notes';
 
 export interface Reading {

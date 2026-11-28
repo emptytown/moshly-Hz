@@ -16,15 +16,23 @@ Licensed AGPL-3.0 (see [Licence](#licence)).
     guzheng (D pentatonic), koto (hirajōshi), oud (Arabic).
   - Other: ukulele, violin, viola, cello, banjo.
 - **Full-screen colour in string modes:** red = out of tune (more than 15 cents), yellow = getting close, green = in tune.
+  **Green is strict to enter, forgiving to leave** (`src/tuner/latch.ts`): it turns on within the in-tune window (±3 cents by default)
+  and holds while the note stays within max(2 × window, 8 cents); it lets go only after 450 ms outside that band, or 150 ms beyond 20 cents.
+  Vibrato, pick attack and a fading string no longer make it flicker (a ±6 cent wobble stays 100 % green in the browser check).
+- **Two displays** (switch at the top right of the stage, or in Settings): the **ruler**, and a **strobe** whose three rows of bands
+  stand still when in tune and drift right when sharp, left when flat, at a speed proportional to the error (1 cent is a slow, visible drift).
 - **Settings:** reference A4 from 415 to 466 Hz, note names (C♯ / D♭ / Dó Ré Mi), in-tune window (±2, ±3, ±5 cents), keep screen on.
+- **Any input:** the device microphone, a headset, or a **line / instrument input** through an audio interface or adapter
+  (pick it under Settings → Input; the choice is remembered). On a 2-channel interface, **Auto** follows the input that carries
+  the instrument, or force Input 1 / Input 2. Unplugging an interface stops the tuner with a message; a missing saved input falls back to the default.
 - **No dB anywhere.** The level of the input only feeds the signal %, it is never shown as a meter.
 
 ## How the reading works
 
 | Step | Where | What |
 |---|---|---|
-| Capture | `src/audio/capture.worklet.ts` | AudioWorklet on the audio thread. Mono blocks of 1024 samples go **straight to the worker** through a MessagePort. Echo cancellation, noise suppression and auto gain are switched off: they bend pitch. |
-| Coarse pitch | `src/engine/pitch.ts` | Tonic engine `PitchYinFFT` on the newest 4096 samples (8192 for notes under 90 Hz or unsure frames). |
+| Capture | `src/audio/capture.worklet.ts`, `src/audio/session.ts` | AudioWorklet on the audio thread, opened on the chosen device with up to 2 discrete channels. One channel (Auto = the one with the signal) goes as mono blocks of 1024 samples **straight to the worker** through a MessagePort. Echo cancellation, noise suppression and auto gain are switched off: they bend pitch. |
+| Coarse pitch | `src/engine/tonic/pitch.ts` | Tonic engine `PitchYinFFT` on the newest 4096 samples (8192 for notes under 90 Hz or unsure frames). |
 | Octave check | same | If the odd harmonics of the coarse pitch are missing, the real fundamental is an octave up. |
 | Fine pitch | same, `refineF0` | Our own code: a Hann window of about 12 periods (4096 to 16384 samples), zero-padded FFT through the engine, log-parabolic interpolation on the first five harmonics, weighted towards the low ones so string stiffness barely pulls the reading. |
 | Steady display | `src/tuner/tracker.ts` | Median of the last 5 frames; a change of more than 12 cents (pick attack, new note, a knock) is only followed after 3 agreeing frames; the last note is held for 1.6 s after it dies. |
@@ -40,6 +48,26 @@ B0 of a 5-string bass shows 30.87 Hz. **These are synthetic signals; no figure f
 
 Worker cost on this container: about 4 ms per frame (coarse 1.5 ms + fine 2.3 ms).
 
+## Tonic engine bridge
+
+The engine is **not** written here. It lives in `emptytown/moshly-tonic` under `engine/`
+and is copied into `src/engine/tonic/` (never edit that folder; CI rejects hand edits). `src/engine/tonic/engine.lock.json` records the
+Tonic commit and engine version, which the footer shows.
+
+| How it updates | |
+|---|---|
+| Automatic | `.github/workflows/sync-tonic-engine.yml` runs **daily**, and **at once** when Tonic changes `engine/**` (Tonic sends a `repository_dispatch`). |
+| Safety | It copies the engine, aligns `essentia.js` with Tonic, then runs Hz's tests, build, size budget and the browser check. Only if all pass does it open the PR `Tonic engine → x.y.z`. |
+| Merge | Merge the PR to deploy. Set the repository variable `TONIC_ENGINE_AUTOMERGE` to `true` to merge such PRs automatically. |
+| By hand | Actions → Sync Tonic engine → Run (any Tonic branch, tag or commit), or locally `node scripts/sync-engine.mjs [--ref <ref> \| --dir ../moshly-tonic]`. |
+
+One-time setup:
+1. In moshly-Hz: Settings → Actions → General → allow GitHub Actions to **create pull requests**.
+2. In moshly-tonic: secret `MOSHLY_DISPATCH_TOKEN` (fine-grained token, only `emptytown/moshly-Hz`, *Contents: read and write*) for the instant trigger.
+3. Optional: the repository variable `TONIC_ENGINE_REF` makes the daily run follow another Tonic branch instead of its default one.
+
+A PR is opened only when the engine files or the essentia.js version actually change; other Tonic commits are ignored.
+
 ## Load and privacy rules
 
 | Rule | How it is met |
@@ -53,7 +81,7 @@ Worker cost on this container: about 4 ms per frame (coarse 1.5 ms + fine 2.3 ms
 ## Stack
 
 Same as Tonic: **Vite 8 + TypeScript 7 + Preact 11**, **essentia.js 0.1.3** (the Tonic engine, AGPL-3.0), **Vitest 5**, Playwright + Chromium for the end-to-end check.
-The engine loader and the Worker `document` shim are shared with Tonic (`src/engine/loader.ts`, `src/engine/document-shim.ts`).
+The engine (loader, Worker `document` shim, typed essentia surface, pitch tracker) is the shared Tonic engine, vendored in `src/engine/tonic/`.
 
 ## Build, test, run
 

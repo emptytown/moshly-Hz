@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { MicError, startSession, type Session } from '../audio/session';
-import type { RawFrame } from '../engine/pitch';
+import { MicError, listInputs, startSession, type ChannelMode, type InputDevice, type Session } from '../audio/session';
+import engineLock from '../engine/tonic/engine.lock.json';
+import type { RawFrame } from '../engine/tonic/pitch';
 import { A4_MAX, A4_MIN, loadSettings, saveSettings, type Settings } from '../state/settings';
 import { centsBetween, fmtCents, fmtHz, hzFromMidi, noteLabel, noteParts, octaveOf, type Notation } from '../tuner/notes';
 import { CHROMATIC, GROUPS, TUNINGS, coursesWithNote, nearestString, tuningById, type Tuning } from '../tuner/tunings';
 import { Tracker, qualityWord, type Reading } from '../tuner/tracker';
+import { GreenLatch } from '../tuner/latch';
 import { Gauge } from './Gauge';
 import { Strip, type NeedleState, type StripTarget } from './Strip';
+import { Strobe } from './Strobe';
 
 const SOURCE_URL = 'https://github.com/emptytown/moshly-Hz';
 const UI_HZ = 12; // text readouts refresh at most this often so the digits stay readable
@@ -26,7 +29,13 @@ export function App() {
   const live = useRef<StripTarget>({ midi: null, targetMidi: null, state: 'idle', held: false });
   const lastUi = useRef(0);
   const shown = useRef(false);
+  const latch = useRef(new GreenLatch());
+  const latched = useRef<NeedleState>('idle');
   const wake = useRef<any>(null);
+  const [inputs, setInputs] = useState<InputDevice[]>([]);
+  const [channels, setChannels] = useState(1);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [inputLabel, setInputLabel] = useState<string | null>(settings.inputLabel);
 
   const tuning: Tuning | null = settings.tuningId === CHROMATIC ? null : tuningById(settings.tuningId) ?? null;
   const set = (p: Partial<Settings>) => setSettings((s) => { const n = { ...s, ...p }; saveSettings(n); return n; });
@@ -48,25 +57,55 @@ export function App() {
   const stateOf = (v: View | null, tol: number): NeedleState => (!v ? 'idle' : Math.abs(v.cents) <= tol ? 'in' : Math.abs(v.cents) <= 15 ? 'close' : 'off');
 
   function onFrame(f: RawFrame) {
-    const r = tracker.current.push(f, performance.now());
-    const v = view(r);
-    live.current = { midi: r?.midi ?? null, targetMidi: v?.targetMidi ?? null, state: stateOf(v, ctx.current.settings.tolerance), held: !!r?.held };
     const now = performance.now();
+    const r = tracker.current.push(f, now);
+    const v = view(r);
+    // Strict to enter green, forgiving to leave it (see tuner/latch.ts). While a note is held after it died, keep the last colour.
+    if (!v) { latch.current.reset(); latched.current = 'idle'; }
+    else if (!v.reading.held) {
+      const green = latch.current.update(v.cents, v.targetMidi, ctx.current.settings.tolerance, now);
+      const base = stateOf(v, ctx.current.settings.tolerance);
+      latched.current = green ? 'in' : base === 'in' ? 'close' : base;
+    }
+    live.current = { midi: r?.midi ?? null, targetMidi: v?.targetMidi ?? null, state: latched.current, held: !!r?.held, cents: v?.cents ?? null };
     if (now - lastUi.current > 1000 / UI_HZ || !!r !== shown.current) { lastUi.current = now; shown.current = !!r; setReading(r); }
   }
 
-  async function start() {
-    setError(null); setStarting(true);
+  async function start(over: Partial<Settings> = {}) {
+    const s = { ...settings, ...over };
+    setError(null); setNotice(null); setStarting(true);
     try {
-      session.current = await startSession(onFrame, (e) => { setError(e.message); stop(); });
+      const sess = await startSession(onFrame, (e) => { setError(e.message); stop(); void refreshInputs(); }, { deviceId: s.inputId, channel: s.channel, onChannels: setChannels });
+      session.current = sess;
+      setInputLabel(sess.label);
+      if (sess.fellBack) setNotice(`${s.inputLabel ?? 'The chosen input'} is not available, using ${sess.label}.`);
+      else if (s.inputId && sess.label !== s.inputLabel) set({ inputLabel: sess.label });
       setRunning(true);
+      void refreshInputs();
     } catch (e) {
       setError(e instanceof MicError || e instanceof Error ? e.message : String(e));
     } finally { setStarting(false); }
   }
+  async function refreshInputs() { try { setInputs(await listInputs()); } catch { /* not supported */ } }
+  /** Switching input restarts the session on the new device; the channel switches live. */
+  function chooseInput(id: string | null) {
+    const label = inputs.find((d) => d.deviceId === id)?.label ?? null;
+    set({ inputId: id, inputLabel: label, channel: 'auto' });
+    setChannels(1);
+    if (session.current) { stop(); void start({ inputId: id, inputLabel: label, channel: 'auto' }); }
+  }
+  function chooseChannel(c: ChannelMode) { set({ channel: c }); session.current?.setChannel(c); }
+  useEffect(() => {
+    void refreshInputs();
+    const md = navigator.mediaDevices;
+    const onChange = () => void refreshInputs();
+    md?.addEventListener?.('devicechange', onChange);
+    return () => md?.removeEventListener?.('devicechange', onChange);
+  }, []);
+
   function stop() {
     session.current?.stop(); session.current = null;
-    tracker.current.reset(); live.current = { midi: null, targetMidi: null, state: 'idle', held: false };
+    tracker.current.reset(); latch.current.reset(); latched.current = 'idle'; live.current = { midi: null, targetMidi: null, state: 'idle', held: false };
     setRunning(false); setReading(null); shown.current = false;
   }
 
@@ -90,7 +129,7 @@ export function App() {
   }, []);
 
   const v = view(reading);
-  const state = stateOf(v, settings.tolerance);
+  const state: NeedleState = v ? latched.current : 'idle';
   const modeName = tuning ? tuning.name : 'Chromatic';
   const dir = !v ? '' : state === 'in' ? 'In tune' : v.cents < 0 ? 'Tune up' : 'Tune down';
 
@@ -133,11 +172,19 @@ export function App() {
 
       <main>
         <section class="stage" aria-live="off">
-          <Strip live={live} notation={settings.notation} />
+          {settings.view === 'strobe' ? <Strobe live={live} notation={settings.notation} /> : <Strip live={live} notation={settings.notation} />}
+          <div class="viewsw" role="radiogroup" aria-label="Display">
+            <button role="radio" aria-checked={settings.view === 'ruler'} class={settings.view === 'ruler' ? 'on' : ''} onClick={() => set({ view: 'ruler' })} aria-label="Ruler" title="Ruler">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4 15v3M8 14v4M16 14v4M20 15v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </button>
+            <button role="radio" aria-checked={settings.view === 'strobe'} class={settings.view === 'strobe' ? 'on' : ''} onClick={() => set({ view: 'strobe' })} aria-label="Strobe" title="Strobe">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3M9 6h3M15 6h3M3 12h2M7 12h2M11 12h2M15 12h2M19 12h2M3 18h1.5M6 18h1.5M9 18h1.5M12 18h1.5M15 18h1.5M18 18h1.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
+            </button>
+          </div>
           {!running && (
             <div class="start">
               <div class="pulse" aria-hidden="true"><i /><i /><i /></div>
-              <button class="btn primary big" onClick={start} disabled={starting}>
+              <button class="btn primary big" onClick={() => start()} disabled={starting}>
                 <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
                 {starting ? 'Starting…' : 'Start tuning'}
               </button>
@@ -179,16 +226,24 @@ export function App() {
           </dl>
           {v?.reading.clipped && <p class="note warn-text">Input is clipping: move the instrument a little further from the mic.</p>}
           {error && <p class="error" role="alert">{error}</p>}
-          {running && <button class="btn ghost sm" onClick={stop}>Stop</button>}
+          {notice && <p class="note warn-text">{notice}</p>}
+          <div class="row controls">
+            <button class="chip-in" onClick={() => setSheet('settings')} aria-label={`Input: ${inputLabel ?? 'default'}. Change input`}>
+              <InputIcon kind={inputs.find((d) => d.deviceId === settings.inputId)?.kind ?? (settings.inputId ? 'line' : 'mic')} />
+              <span class="clip">{shortLabel(inputLabel ?? settings.inputLabel ?? 'Default microphone')}</span>
+              {channels > 1 && <small>{settings.channel === 'auto' ? 'Auto' : `In ${settings.channel + 1}`}</small>}
+            </button>
+            {running && <button class="btn ghost sm" onClick={stop}>Stop</button>}
+          </div>
         </section>
       </main>
 
       <footer>
-        Hz · free in the <a href="https://moshly.io">Moshly</a> set · powered by the Tonic engine · A4 = {settings.a4} Hz · <a href={SOURCE_URL}>Source (AGPL)</a>
+        Hz · free in the <a href="https://moshly.io">Moshly</a> set · Tonic engine {engineLock.version} · A4 = {settings.a4} Hz · <a href={SOURCE_URL}>Source (AGPL)</a>
       </footer>
 
       {sheet === 'mode' && <ModeSheet current={settings.tuningId} notation={settings.notation} onPick={(id) => { set({ tuningId: id }); setSheet(null); }} onClose={() => setSheet(null)} />}
-      {sheet === 'settings' && <SettingsSheet s={settings} set={set} onClose={() => setSheet(null)} />}
+      {sheet === 'settings' && <SettingsSheet s={settings} set={set} onClose={() => setSheet(null)} inputs={inputs} channels={channels} running={running} onInput={chooseInput} onChannel={chooseChannel} />}
     </div>
   );
 }
@@ -251,7 +306,19 @@ function ModeSheet({ current, notation, onPick, onClose }: { current: string; no
   );
 }
 
-function SettingsSheet({ s, set, onClose }: { s: Settings; set: (p: Partial<Settings>) => void; onClose: () => void }) {
+function shortLabel(l: string): string { return l.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').replace(/^Default - /, ''); }
+
+function InputIcon({ kind }: { kind: 'line' | 'mic' }) {
+  return kind === 'line'
+    ? <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h6m0-4v8h3a4 4 0 0 0 0-8zm7 4h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    : <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>;
+}
+
+function SettingsSheet({ s, set, onClose, inputs, channels, running, onInput, onChannel }: {
+  s: Settings; set: (p: Partial<Settings>) => void; onClose: () => void;
+  inputs: InputDevice[]; channels: number; running: boolean; onInput: (id: string | null) => void; onChannel: (c: ChannelMode) => void;
+}) {
+  const named = inputs.some((d) => !/^Input \d+$/.test(d.label));
   const Seg = <T,>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) => (
     <div class="seg" role="radiogroup" aria-label={label}>
       {options.map(([v, l]) => <button role="radio" aria-checked={v === value} class={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}
@@ -259,6 +326,25 @@ function SettingsSheet({ s, set, onClose }: { s: Settings; set: (p: Partial<Sett
   );
   return (
     <Sheet title="Settings" onClose={onClose}>
+      <div class="field">
+        <span>Input</span>
+        <div class="inputs" role="radiogroup" aria-label="Input">
+          <button role="radio" aria-checked={s.inputId === null} class={`in-item${s.inputId === null ? ' on' : ''}`} onClick={() => onInput(null)}>
+            <InputIcon kind="mic" /><span><b>System default</b><small>Built-in or headset microphone</small></span>
+          </button>
+          {inputs.filter((d) => d.deviceId !== 'default').map((d) => (
+            <button role="radio" aria-checked={s.inputId === d.deviceId} class={`in-item${s.inputId === d.deviceId ? ' on' : ''}`} onClick={() => onInput(d.deviceId)}>
+              <InputIcon kind={d.kind} /><span><b class="clip">{shortLabel(d.label)}</b><small>{d.kind === 'line' ? 'Line / instrument input' : 'Microphone'}</small></span>
+            </button>
+          ))}
+        </div>
+        {!named && <p class="muted">Device names appear after you allow the microphone once (tap Start tuning).</p>}
+        <p class="muted">Line in: plug the instrument into an audio interface (or a USB / Lightning adapter) and pick it here. Hi-Z or instrument inputs suit guitar and bass.</p>
+      </div>
+      {(channels > 1 || s.channel !== 'auto') && (
+        <div class="field"><span>Interface channel</span><Seg label="Interface channel" value={s.channel} onChange={onChannel} options={[['auto', 'Auto'], [0, 'Input 1'], [1, 'Input 2']] as [ChannelMode, string][]} /></div>
+      )}
+      {running && s.inputId !== null && <p class="muted">Changing the input restarts the tuner on the new device.</p>}
       <div class="field">
         <span>Reference pitch A4</span>
         <div class="stepper">
@@ -269,8 +355,10 @@ function SettingsSheet({ s, set, onClose }: { s: Settings; set: (p: Partial<Sett
         </div>
       </div>
       <div class="field"><span>Note names</span><Seg label="Note names" value={s.notation} onChange={(notation) => set({ notation })} options={[['sharp', 'C♯ D'], ['flat', 'D♭ D'], ['solfege', 'Dó Ré Mi']] as [Notation, string][]} /></div>
+      <div class="field"><span>Display</span><Seg label="Display" value={s.view} onChange={(view) => set({ view })} options={[['ruler', 'Ruler'], ['strobe', 'Strobe']] as ['ruler' | 'strobe', string][]} /></div>
       <div class="field"><span>In tune within</span><Seg label="In tune within" value={s.tolerance} onChange={(tolerance) => set({ tolerance })} options={[[2, '±2 ¢'], [3, '±3 ¢'], [5, '±5 ¢']]} /></div>
       <label class="field toggle"><span>Keep screen on while tuning</span><input type="checkbox" checked={s.keepAwake} onChange={(e) => set({ keepAwake: (e.target as HTMLInputElement).checked })} /></label>
+      <p class="muted">Green turns on inside this window and holds while the note stays audibly in tune, so small wobbles of a real string do not flicker. Strobe shows even 1 cent as a slow drift.</p>
       <p class="muted">Signal % is how far the reading can be trusted: steadiness of the pitch, how clean the harmonics are and whether the input is strong enough. It is not a volume meter.</p>
     </Sheet>
   );

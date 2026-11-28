@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { PitchEngine, RING_SIZE } from '../../src/engine/pitch';
+import { PitchEngine, RING_SIZE } from '../../src/engine/tonic/pitch';
 import { parseNote, hzFromMidi } from '../../src/tuner/notes';
 import { TUNINGS } from '../../src/tuner/tunings';
 import { nodeEssentia } from '../helpers/essentia-node';

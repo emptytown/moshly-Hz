@@ -109,5 +109,62 @@ for (const [file, tint, label] of [['a2-110.wav', 'in', 'green'], ['a2-close.wav
   await browser.close();
 }
 
+/* 7. Green hold: a note wavering ±6 cents stays green instead of flickering */
+{
+  const { browser, page } = await open('a2-wobble.wav', stringMode('gtr-std'));
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  await waitFor(page, /Hz .*cents/);
+  const t0 = Date.now(); while (Date.now() - t0 < 8000 && (await page.evaluate(() => document.documentElement.dataset.tint)) !== 'in') await sleep(50);
+  const seen = [];
+  for (let i = 0; i < 60; i++) { seen.push(await page.evaluate(() => document.documentElement.dataset.tint)); await sleep(50); }
+  const flips = seen.filter((x, i) => i && x !== seen[i - 1]).length;
+  const green = seen.filter((x) => x === 'in').length / seen.length;
+  if (green < 0.95 || flips > 1) fail(`green flickers on a ±6 cent wobble: ${Math.round(green * 100)}% green, ${flips} flips`); else ok(`±6 cent wobble holds green: ${Math.round(green * 100)}% of 3 s, ${flips} flips`);
+  await browser.close();
+}
+
+/* 8. Strobe: still when in tune, moving when sharp */
+for (const [file, still] of [['a2-110.wav', true], ['b2-126.wav', false]]) {
+  const { browser, page } = await open(file, `localStorage.setItem('moshly-hz:settings:v1', JSON.stringify({ view: 'strobe' }))`);
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  await waitFor(page, /Hz .*cents/);
+  await sleep(500);
+  // Read the slowest band row twice and find how far it slid (cross-correlation of the pixel row).
+  const row = () => page.evaluate(() => {
+    const c = document.querySelector('canvas.strobe'); const g = c.getContext('2d');
+    const y = Math.round(c.height * 0.36 + (c.height * 0.54) / 6); const d = g.getImageData(0, y, c.width, 1).data;
+    const out = []; for (let i = 0; i < c.width; i++) out.push(d[i * 4 + 3] * (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2])); return out;
+  });
+  const shift = (a, b) => { let best = 0, bs = -Infinity; const n = a.length, lo = Math.round(n * 0.2), hi = Math.round(n * 0.8); for (let s = -120; s <= 120; s++) { let v = 0; for (let i = lo; i < hi; i++) v += a[i] * (b[i + s] ?? 0); if (v > bs) { bs = v; best = s; } } return best; };
+  const a = await row(); await sleep(250); const b = await row();
+  const px = Math.abs(shift(a, b)); const moved = px > 4;
+  if (moved === still) fail(`strobe ${file}: bands slid ${px} px in 250 ms`); else ok(`strobe ${file}: ${moved ? `bands moving (${px} px in 250 ms, sharp)` : `bands still (${px} px in 250 ms, in tune)`}`);
+  if (shots) await page.screenshot({ path: path.join(shots, `7-strobe-${still ? 'in' : 'sharp'}.png`) });
+  await browser.close();
+}
+
+/* 6. Line input on a 2-channel interface: the guitar is on input 2 only */
+{
+  const { browser, page } = await open('e2e-input2.wav'.replace('e2e', 'e2'));
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  const t = await waitFor(page, /82\.\d\d Hz/);
+  const chip = (await page.locator('.chip-in').innerText()).replace(/\s+/g, ' ');
+  if (!/82\.4[01] Hz/.test(t)) fail('input 2 not followed in Auto: ' + t + ' | ' + chip); else ok('interface input 2 followed automatically: ' + /(82\.\d\d) Hz/.exec(t)[1] + ' Hz, chip "' + chip + '"');
+  if (/Auto/.test(chip)) {
+    await page.locator('.chip-in').click();
+    const names = await page.locator('.in-item b').allInnerTexts();
+    ok('input picker lists: ' + names.join(' | '));
+    await page.getByRole('radio', { name: 'Input 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await sleep(2500);
+    const after = (await page.locator('.hz').innerText()).trim();
+    if (/82\./.test(after)) fail('forcing input 1 still reads input 2: ' + after); else ok('forcing input 1 (silent) stops the reading: "' + after.replace(/\s+/g, ' ') + '"');
+  } else console.log('     note: this Chromium delivered the fake input as mono, channel picker not shown');
+  if (shots) await page.screenshot({ path: path.join(shots, '6-interface-input2.png') });
+  const foot = await page.locator('footer').innerText();
+  if (!/Tonic engine \d+\.\d+\.\d+/.test(foot)) fail('engine version missing in footer'); else ok('footer shows ' + /Tonic engine [\d.]+/.exec(foot)[0]);
+  await browser.close();
+}
+
 server.kill();
 console.log(process.exitCode ? 'E2E FAILED' : 'E2E PASSED');
