@@ -2,7 +2,7 @@
 
 A free chromatic and string tuner in the [Moshly](https://moshly.io) set. It shows the **hertz**, the **predicted octave** and the
 **source quality** (% of input viability) of what you play. It runs on the **Tonic engine** (the same essentia.js WebAssembly core as
-[moshly-tonic](https://github.com/emptytown/moshly-tonic)) and works entirely in the browser: **no audio is uploaded or recorded**.
+[moshly-tonic](https://github.com/emptytown/moshly-tonic), kept in [moshly-modules](https://github.com/emptytown/moshly-modules)) and works entirely in the browser: **no audio is uploaded or recorded**.
 Licensed AGPL-3.0 (see [Licence](#licence)).
 
 - **Horizontal reading:** a ruler of notes slides under a fixed centre needle. A note left of the needle means you are sharp of it.
@@ -50,23 +50,23 @@ Worker cost on this container: about 4 ms per frame (coarse 1.5 ms + fine 2.3 ms
 
 ## Tonic engine bridge
 
-The engine is **not** written here. It lives in `emptytown/moshly-tonic` under `engine/`
-and is copied into `src/engine/tonic/` (never edit that folder; CI rejects hand edits). `src/engine/tonic/engine.lock.json` records the
-Tonic commit and engine version, which the footer shows.
+The engine is **not** written here. It lives in `emptytown/moshly-modules` under `modules/TonicEngine` (engine only, shared with
+Tonic and LINEOUT) and is copied into `src/engine/tonic/` (never edit that folder; CI rejects hand edits). `src/engine/tonic/engine.lock.json`
+records the moshly-modules commit and engine version, which the footer shows.
 
 | How it updates | |
 |---|---|
-| Automatic | `.github/workflows/sync-tonic-engine.yml` runs **daily**, and **at once** when Tonic changes `engine/**` (Tonic sends a `repository_dispatch`). |
-| Safety | It copies the engine, aligns `essentia.js` with Tonic, then runs Hz's tests, build, size budget and the browser check. Only if all pass does it open the PR `Tonic engine → x.y.z`. |
+| Automatic | `.github/workflows/sync-tonic-engine.yml` runs **daily**, and **at once** when moshly-modules changes `modules/TonicEngine/**` (it sends a `repository_dispatch`). |
+| Safety | It copies the engine, aligns `essentia.js` with it, then runs Hz's tests, build, size budget and the browser check. Only if all pass does it open the PR `Tonic engine → x.y.z`. |
 | Merge | Merge the PR to deploy. Set the repository variable `TONIC_ENGINE_AUTOMERGE` to `true` to merge such PRs automatically. |
-| By hand | Actions → Sync Tonic engine → Run (any Tonic branch, tag or commit), or locally `node scripts/sync-engine.mjs [--ref <ref> \| --dir ../moshly-tonic]`. |
+| By hand | Actions → Sync Tonic engine → Run (any moshly-modules branch, tag or commit), or locally `node scripts/sync-engine.mjs [--ref <ref> \| --dir ../moshly-modules]`. |
 
 One-time setup:
 1. In moshly-Hz: Settings → Actions → General → allow GitHub Actions to **create pull requests**.
-2. In moshly-tonic: secret `MOSHLY_DISPATCH_TOKEN` (fine-grained token, only `emptytown/moshly-Hz`, *Contents: read and write*) for the instant trigger.
-3. Optional: the repository variable `TONIC_ENGINE_REF` makes the daily run follow another Tonic branch instead of its default one.
+2. In moshly-modules: secret `MOSHLY_DISPATCH_TOKEN` (fine-grained token for `emptytown/moshly-Hz`, `moshly-tonic` and `moshly-lineout`, *Contents: read and write*) for the instant trigger.
+3. Optional: the repository variable `TONIC_ENGINE_REF` makes the daily run follow another moshly-modules branch instead of its default one.
 
-A PR is opened only when the engine files or the essentia.js version actually change; other Tonic commits are ignored.
+A PR is opened only when the engine files or the essentia.js version actually change; other commits are ignored.
 
 ## Load and privacy rules
 

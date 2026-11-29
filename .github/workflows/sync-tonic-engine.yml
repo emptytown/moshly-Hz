@@ -1,7 +1,7 @@
 name: Sync Tonic engine
 
-# Keeps src/engine/tonic/ in step with emptytown/moshly-tonic (engine/). Runs daily, when Tonic signals an engine
-# change (repository_dispatch from moshly-tonic/.github/workflows/notify-engine.yml), or by hand with any ref.
+# Keeps src/engine/tonic/ in step with emptytown/moshly-modules (modules/TonicEngine). Runs daily, when moshly-modules signals an engine
+# change (repository_dispatch from moshly-modules/.github/workflows/notify-tonic-engine.yml), or by hand with any ref.
 # A PR is opened only when Hz's tests, build, size budget and browser check pass on the new engine.
 on:
   schedule:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 'Tonic branch, tag or commit (empty = Tonic default branch)'
+        description: 'moshly-modules branch, tag or commit (empty = default branch)'
         required: false
 
 permissions:
@@ -35,10 +35,10 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Copy the engine from Tonic
+      - name: Copy the engine from moshly-modules
         id: sync
         env:
-          # TONIC_ENGINE_REF (repository variable) pins a Tonic branch while its default branch has no engine/ yet.
+          # TONIC_ENGINE_REF (repository variable) pins a moshly-modules branch while its default branch has no TonicEngine yet.
           REF: ${{ inputs.ref || github.event.client_payload.sha || vars.TONIC_ENGINE_REF }}
         run: |
           if [ -n "$REF" ]; then node scripts/sync-engine.mjs --ref "$REF"; else node scripts/sync-engine.mjs; fi
@@ -79,7 +79,7 @@ jobs:
           body: |
             ${{ steps.sync.outputs.summary }}
 
-            Changes in Tonic: https://github.com/emptytown/moshly-tonic/compare/${{ steps.sync.outputs.old_sha }}...${{ steps.sync.outputs.sha }}
+            Changes in moshly-modules: https://github.com/emptytown/moshly-modules/compare/${{ steps.sync.outputs.old_sha }}...${{ steps.sync.outputs.sha }}
 
             Checked on the new engine in this run: unit and engine tests, production build, size budget, and the browser check with a fake microphone.
             Merging deploys Hz to production.
