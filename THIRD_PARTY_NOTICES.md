@@ -7,12 +7,14 @@ It bundles the components below. Versions are the ones locked in `pnpm-lock.yaml
 
 | Component | Version | Licence | Notes |
 |---|---|---|---|
-| [essentia.js](https://github.com/MTG/essentia.js) (JavaScript API and WebAssembly build of [Essentia](https://essentia.upf.edu)) | 0.1.3 | **AGPL-3.0** | © Music Technology Group, Universitat Pompeu Fabra. This is why Hz is AGPL-3.0 (Hz runs on the Tonic engine): the engine is bundled with the app. Source for the engine: the links above. |
 | [Preact](https://preactjs.com) | 11.2.0 | MIT | UI rendering. |
 | Moshly design tokens (`src/styles/tokens.css`) | copy | same organisation | Colour tokens copied from `emptytown/moshly-design-tokens`. Do not edit by hand. |
 
 AGPL-3.0 section 13 asks that users who interact with the program over a network can get its source. Hz runs entirely
 in the browser, and the page footer links to the source repository: <https://github.com/emptytown/moshly-Hz>.
+
+essentia.js (AGPL-3.0, © Music Technology Group, Universitat Pompeu Fabra) is no longer shipped or installed: up to Tonic Engine 0.3.0
+Hz used its `PitchYinFFT` for the coarse pitch; it now uses the Tonic Engine's own YIN.
 
 No fonts, analytics or CDN libraries are loaded at runtime. The interface asks for `Inter` and falls back to the system font stack.
 

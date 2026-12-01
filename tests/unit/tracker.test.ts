@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RawFrame } from '../../src/engine/tonic/pitch';
+import type { RawFrame } from '../../src/engine/tonic';
 import { Tracker, quality, qualityWord } from '../../src/tuner/tracker';
 
 const f = (hz: number, over: Partial<RawFrame> = {}): RawFrame => ({ voiced: true, hz, periodicity: 0.95, harmonicity: 0.9, level: 0.8, clipped: false, ...over });

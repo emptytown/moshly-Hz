@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { MicError, listInputs, startSession, type ChannelMode, type InputDevice, type Session } from '../audio/session';
 import engineLock from '../engine/tonic/engine.lock.json';
-import type { RawFrame } from '../engine/tonic/pitch';
+import type { RawFrame } from '../engine/tonic';
 import { A4_MAX, A4_MIN, loadSettings, saveSettings, type Settings } from '../state/settings';
 import { centsBetween, fmtCents, fmtHz, hzFromMidi, noteLabel, noteParts, octaveOf, type Notation } from '../tuner/notes';
 import { CHROMATIC, GROUPS, TUNINGS, coursesWithNote, nearestString, tuningById, type Tuning } from '../tuner/tunings';

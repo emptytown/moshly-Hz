@@ -1,6 +1,5 @@
-import './tonic/document-shim'; // must stay the first import
-import { loadEssentia } from './tonic/loader';
-import { PitchEngine, RING_SIZE, type RawFrame } from './tonic/pitch';
+// The Tonic Engine (client hz) runs here, off the main thread. Plain TypeScript: no WASM to download or start.
+import { PitchEngine, RING_SIZE, type RawFrame } from './tonic';
 
 export type WorkerIn = { type: 'start'; sampleRate: number; port: MessagePort } | { type: 'stop' };
 export type WorkerOut = { type: 'ready' } | { type: 'frame'; frame: RawFrame } | { type: 'error'; message: string };
@@ -26,14 +25,13 @@ function onAudio(ev: MessageEvent<Float32Array>) {
   }, 0);
 }
 
-self.onmessage = async (ev: MessageEvent<WorkerIn>) => {
+self.onmessage = (ev: MessageEvent<WorkerIn>) => {
   const m = ev.data;
   if (m.type === 'stop') { port?.close(); port = null; return; }
   try {
-    const E = await loadEssentia();
     port?.close();
     ring.fill(0);
-    engine = new PitchEngine(E, m.sampleRate);
+    engine = new PitchEngine(m.sampleRate);
     port = m.port;
     port.onmessage = onAudio;
     post({ type: 'ready' });

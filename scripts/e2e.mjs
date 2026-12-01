@@ -46,12 +46,13 @@ const stringMode = (id) => `localStorage.setItem('moshly-hz:settings:v1', JSON.s
   const { browser, page, requests, errors } = await open('a2-110.wav');
   const csp = (await page.request.get(URL)).headers()['content-security-policy'] ?? '';
   if (/unsafe-eval/.test(csp) || !/script-src 'self'/.test(csp)) fail('page CSP is not strict: ' + csp); else ok('page CSP is strict (no eval)');
-  if (requests.some((u) => /wasm|worker/.test(u))) fail('engine loaded before Start'); else ok('engine and WASM are lazy (not loaded before Start)');
+  if (requests.some((u) => /wasm|worker/.test(u))) fail('engine loaded before Start'); else ok('engine worker is lazy (not loaded before Start)');
   const t0 = Date.now();
   await page.getByRole('button', { name: 'Start tuning' }).click();
   const t = await waitFor(page, /110\.\d Hz/);
   console.log('     first reading after', Date.now() - t0, 'ms:', t);
   if (!/^110\.[01]\s*Hz$/.test((await page.locator('.hz').innerText()).trim())) fail('A2 not read as 110.0 Hz: ' + t); else ok('A2 read as 110.0 Hz');
+  if (requests.some((u) => /\.wasm/.test(u))) fail('a .wasm file was requested'); else ok('no WASM requested: the Tonic Engine is plain TypeScript');
   if (!/In tune/.test(t) || !/Note A2/i.test(t) || !/Octave 2/i.test(t)) fail('note/octave/in-tune wrong: ' + t); else ok('note A2, octave 2, in tune');
   if (!/Signal \d+%/i.test(t)) fail('no signal %'); else ok('signal quality shown as %: ' + /Signal (\d+%)/i.exec(t)[1]);
   const all = await page.locator('body').innerText();

@@ -1,8 +1,8 @@
 # Hz
 
 A free chromatic and string tuner in the [Moshly](https://moshly.io) set. It shows the **hertz**, the **predicted octave** and the
-**source quality** (% of input viability) of what you play. It runs on the **Tonic engine** (the same essentia.js WebAssembly core as
-[moshly-tonic](https://github.com/emptytown/moshly-tonic), kept in [moshly-modules](https://github.com/emptytown/moshly-modules)) and works entirely in the browser: **no audio is uploaded or recorded**.
+**source quality** (% of input viability) of what you play. It runs on the **Tonic Engine** (Moshly's own audio engine, plain TypeScript, no WASM,
+kept in [moshly-modules](https://github.com/emptytown/moshly-modules); Hz receives its core and its `hz` part) and works entirely in the browser: **no audio is uploaded or recorded**.
 Licensed AGPL-3.0 (see [Licence](#licence)).
 
 - **Horizontal reading:** a ruler of notes slides under a fixed centre needle. A note left of the needle means you are sharp of it.
@@ -32,11 +32,11 @@ Licensed AGPL-3.0 (see [Licence](#licence)).
 | Step | Where | What |
 |---|---|---|
 | Capture | `src/audio/capture.worklet.ts`, `src/audio/session.ts` | AudioWorklet on the audio thread, opened on the chosen device with up to 2 discrete channels. One channel (Auto = the one with the signal) goes as mono blocks of 1024 samples **straight to the worker** through a MessagePort. Echo cancellation, noise suppression and auto gain are switched off: they bend pitch. |
-| Coarse pitch | `src/engine/tonic/pitch.ts` | Tonic engine `PitchYinFFT` on the newest 4096 samples (8192 for notes under 90 Hz or unsure frames). |
+| Coarse pitch | `src/engine/tonic/clients/hz/pitch.ts` | Our own YIN (de Cheveigné & Kawahara 2002, difference function through the FFT) on the newest 4096 samples (8192 for notes under 90 Hz or unsure frames). |
 | Octave check | same | If the odd harmonics of the coarse pitch are missing, the real fundamental is an octave up. |
-| Fine pitch | same, `refineF0` | Our own code: a Hann window of about 12 periods (4096 to 16384 samples), zero-padded FFT through the engine, log-parabolic interpolation on the first five harmonics, weighted towards the low ones so string stiffness barely pulls the reading. |
+| Fine pitch | same, `refineF0` | Our own code: a Hann window of about 12 periods (4096 to 16384 samples), zero-padded FFT (the engine's own `core/fft.ts`), log-parabolic interpolation on the first five harmonics, weighted towards the low ones so string stiffness barely pulls the reading. |
 | Steady display | `src/tuner/tracker.ts` | Median of the last 5 frames; a change of more than 12 cents (pick attack, new note, a knock) is only followed after 3 agreeing frames; the last note is held for 1.6 s after it dies. |
-| Signal % | `quality()` in the tracker | 35 % periodicity (engine confidence), 30 % harmonicity (energy on the harmonics), 20 % stability (spread of recent frames), 15 % input level; clipping costs 15 points. Labelled Clean (75+), Usable (45+) or Weak. |
+| Signal % | `quality()` in the tracker | 35 % periodicity (YIN's confidence), 30 % harmonicity (energy on the harmonics), 20 % stability (spread of recent frames), 15 % input level; clipping costs 15 points. Labelled Clean (75+), Usable (45+) or Weak. |
 | Strings | `src/tuner/tunings.ts` | Nearest string to the played pitch. Traditional instruments are matched **by note in any octave**, because their courses are often octave pairs or re-entrant, and sources disagree on octaves. |
 
 ### Measured accuracy
@@ -46,7 +46,18 @@ every open string of guitar 6/7 and bass 4/5 within **1 cent** (typically under 
 a nearly missing fundamental (55 Hz at 5 %) within 2 cents. In a real Chromium with a fake microphone (`scripts/e2e.mjs`): A2 shows 110.0 Hz, 0 cents;
 B0 of a 5-string bass shows 30.87 Hz. **These are synthetic signals; no figure for real instruments and phone microphones has been measured yet.**
 
-Worker cost on this container: about 4 ms per frame (coarse 1.5 ms + fine 2.3 ms).
+Worker cost on this container: about 3.6 ms per frame in Node (the Essentia-based tracker it replaced: 4.8 ms).
+
+**Switch from Essentia to our own YIN (Tonic Engine 2.0.0, client hz 1.0.0), compared on the same 172 synthetic frames** (every semitone from B0 to C7
+and stiff, weak-fundamental and noisy strings, at 44.1 and 48 kHz):
+
+| | Essentia `PitchYinFFT` (before) | Own YIN (now) |
+|---|---|---|
+| Worst error against the true pitch | 1902 cents: G♭6 to B6 (1.76–1.98 kHz) read as the 3rd harmonic | **0.98 cents** |
+| Voiced / unvoiced decisions | same on all 172 | same on all 172 |
+| Heavy noise on low strings | 41.2 Hz at noise 0.2 and 110 Hz at noise 0.3: no reading | read within 1.1 cents |
+| Periodicity (35 % of signal %) | | higher on low strings, up to +0.32 on noisy bass, so **signal % reads up to about 11 points higher** there; the Clean / Usable / Weak thresholds were not re-fitted |
+
 
 ## Tonic engine bridge
 
@@ -57,7 +68,7 @@ records the moshly-modules commit and engine version, which the footer shows.
 | How it updates | |
 |---|---|
 | Automatic | `.github/workflows/sync-tonic-engine.yml` runs **daily**, and **at once** when moshly-modules changes `modules/TonicEngine/**` (it sends a `repository_dispatch`). |
-| Safety | It copies the engine, aligns `essentia.js` with it, then runs Hz's tests, build, size budget and the browser check. Only if all pass does it open the PR `Tonic engine → x.y.z`. |
+| Safety | It copies the engine (the core and the `hz` client only, named in `package.json` → `tonicEngine`), then runs Hz's tests, build, size budget and the browser check. Only if all pass does it open the PR `Tonic engine → x.y.z`. |
 | Merge | Merge the PR to deploy. Set the repository variable `TONIC_ENGINE_AUTOMERGE` to `true` to merge such PRs automatically. |
 | By hand | Actions → Sync Tonic engine → Run (any moshly-modules branch, tag or commit), or locally `node scripts/sync-engine.mjs [--ref <ref> \| --dir ../moshly-modules]`. |
 
@@ -66,22 +77,22 @@ One-time setup:
 2. In moshly-modules: secret `MOSHLY_DISPATCH_TOKEN` (fine-grained token for `emptytown/moshly-Hz`, `moshly-tonic` and `moshly-lineout`, *Contents: read and write*) for the instant trigger.
 3. Optional: the repository variable `TONIC_ENGINE_REF` makes the daily run follow another moshly-modules branch instead of its default one.
 
-A PR is opened only when the engine files or the essentia.js version actually change; other commits are ignored.
+A PR is opened only when the core or the `hz` client actually changes; other commits (Tonic's or LINEOUT's parts included) are ignored.
 
 ## Load and privacy rules
 
 | Rule | How it is met |
 |---|---|
 | Analysis only on the device | AudioWorklet → Web Worker. No backend, static files only. |
-| No network while tuning | The engine and its WASM are fetched on the first **Start**; after that, zero requests (asserted in `scripts/e2e.mjs`). |
+| No network while tuning | The pitch worker (about 2 KB gzip, no WASM) is fetched on the first **Start**; after that, zero requests (asserted in `scripts/e2e.mjs`, which also fails if any `.wasm` is requested). |
 | Microphone | Only after the Start button. Stopped when the tab is hidden. `Permissions-Policy: microphone=(self "https://moshly.io")`; inside the Moshly frame the iframe also needs `allow="microphone"`. |
-| Strict CSP | `public/_headers`: the page has no eval; only the pitch worker gets `'unsafe-eval' 'wasm-unsafe-eval'` (Emscripten embind needs it), as in Tonic. |
+| Strict CSP | `public/_headers`: no eval anywhere, the pitch worker included (it used to need `'unsafe-eval' 'wasm-unsafe-eval'` for Essentia's WASM). |
 | Storage | Settings only, in `localStorage`. Never audio. |
 
 ## Stack
 
-Same as Tonic: **Vite 8 + TypeScript 7 + Preact 11**, **essentia.js 0.1.3** (the Tonic engine, AGPL-3.0), **Vitest 5**, Playwright + Chromium for the end-to-end check.
-The engine (loader, Worker `document` shim, typed essentia surface, pitch tracker) is the shared Tonic engine, vendored in `src/engine/tonic/`.
+Same as Tonic: **Vite 8 + TypeScript 7 + Preact 11**, **Vitest 5**, Playwright + Chromium for the end-to-end check.
+The pitch tracker is the Tonic Engine (core + client `hz`), vendored in `src/engine/tonic/`. No runtime dependency besides Preact; essentia.js is gone.
 
 ## Build, test, run
 
@@ -89,7 +100,7 @@ Node 22 and pnpm 10.
 
 ```bash
 pnpm install
-pnpm test          # unit + engine tests on synthetic audio, no network
+pnpm test          # unit + pitch tests on synthetic audio, no network
 pnpm build         # type-check + production build into dist/
 pnpm size          # bundle budget report
 pnpm preview       # serve dist/ on :4173 (the microphone needs localhost or HTTPS)
@@ -105,8 +116,8 @@ node scripts/e2e.mjs fixtures [screenshots-dir]
 | Measure | Result |
 |---|---|
 | Initial bundle, gzip (HTML + JS + CSS, no worker, no WASM) | **17.2 KB** (budget 150 KB) |
-| Pitch worker, gzip (lazy) | 45.3 KB |
-| WASM engine, gzip (lazy, cached, shared file with Tonic) | 527 KB |
+| Pitch worker, gzip (lazy) | **2.3 KB** (budget 60 KB; was 45.3 KB plus a 527 KB WASM with Essentia) |
+| WASM | none (the size check fails if a `.wasm` appears in `dist/`) |
 | Start tap to first reading, fake mic, warm container | about 0.4 to 1.2 s |
 
 ## Tunings to check with players
@@ -131,6 +142,6 @@ microphone permission and cache rules. Keep the project static (do not let `wran
 
 ## Licence
 
-AGPL-3.0-only, because the Tonic engine (essentia.js) is AGPL-3.0. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
-The tuning logic, the fine-pitch refinement and the UI are our own code, but they ship together with the engine,
-so the whole app is AGPL. It cannot be closed-source while it bundles essentia.js.
+AGPL-3.0-only (see `LICENSE` and `THIRD_PARTY_NOTICES.md`). Hz was AGPL because it shipped essentia.js. Since the switch to the
+Tonic Engine's own YIN it ships no Essentia code, so the AGPL is no longer forced by a dependency; whether to relicense is a
+decision for the owners, not for the tooling. Until they decide, the licence and the "Source (AGPL)" link stay as they are.
