@@ -7,7 +7,7 @@ It bundles the components below. Versions are the ones locked in `pnpm-lock.yaml
 
 | Component | Version | Licence | Notes |
 |---|---|---|---|
-| [essentia.js](https://github.com/MTG/essentia.js) (JavaScript API and WebAssembly build of [Essentia](https://essentia.upf.edu)) | 0.1.3 | **AGPL-3.0** | © Music Technology Group, Universitat Pompeu Fabra. This is why Hz is AGPL-3.0 (Hz runs on the Tonic engine): the engine is bundled with the app. Source for the engine: the links above. |
+| MCore (`@emptytown/mcore`) | 1.5.0 | Moshly, proprietary | The tuner (tuner bridge). Our own code. Hz no longer bundles essentia.js. |
 | [Preact](https://preactjs.com) | 11.2.0 | MIT | UI rendering. |
 | Moshly design tokens (`src/styles/tokens.css`) | copy | same organisation | Colour tokens copied from `emptytown/moshly-design-tokens`. Do not edit by hand. |
 

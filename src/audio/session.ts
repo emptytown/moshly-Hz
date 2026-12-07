@@ -1,6 +1,6 @@
 import workletUrl from './capture.worklet.ts?worker&url';
 import type { WorkerIn, WorkerOut } from '../engine/hz.worker';
-import type { RawFrame } from '../engine/tonic/pitch';
+import type { TunerFrame as RawFrame } from '@emptytown/mcore/tuner';
 
 /** 'auto' follows the channel with the signal; 0 / 1 force input 1 / 2 (instrument on one input of an interface). */
 export type ChannelMode = 'auto' | 0 | 1;
