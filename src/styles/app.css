@@ -82,6 +82,8 @@ footer { padding: 16px; text-align: center; color: var(--color-text-tertiary); f
 .field { display: grid; gap: 8px; } .field > span { font-size: 14px; color: var(--color-text-secondary); }
 .toggle { grid-template-columns: 1fr auto; align-items: center; } .toggle input { width: 22px; height: 22px; accent-color: var(--color-accent-primary); }
 .stepper { display: flex; align-items: center; gap: 12px; } .stepper b { min-width: 72px; text-align: center; font-size: 18px; }
+.slider { display: flex; align-items: center; gap: 12px; } .slider input { flex: 1; min-height: 40px; accent-color: var(--color-accent-primary); }
+.slider small { font-size: 13px; color: var(--color-text-secondary); }
 .stepper .btn.sm { min-width: 44px; min-height: 40px; font-size: 18px; }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg button { flex: 1; padding: 10px 8px; border-radius: 10px; border: 1px solid var(--color-border-subtle); background: var(--color-bg-secondary); font-size: 14px; font-weight: 600; color: var(--color-text-secondary); }

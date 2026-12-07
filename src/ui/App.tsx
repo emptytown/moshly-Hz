@@ -5,14 +5,17 @@ import type { TunerFrame as RawFrame } from '@emptytown/mcore/tuner';
 import { A4_MAX, A4_MIN, loadSettings, saveSettings, type Settings } from '../state/settings';
 import { centsBetween, fmtCents, fmtHz, hzFromMidi, noteLabel, noteParts, octaveOf, type Notation } from '../tuner/notes';
 import { CHROMATIC, GROUPS, TUNINGS, coursesWithNote, nearestString, tuningById, type Tuning } from '../tuner/tunings';
-import { Tracker, qualityWord, type Reading } from '../tuner/tracker';
+import { SMOOTHING_DEFAULT, Tracker, qualityWord, type Reading } from '../tuner/tracker';
+
+const smoothingWord = (v: number) => (v === 0 ? 'Raw' : v < 40 ? 'Light' : v <= 60 ? 'Default' : v < 100 ? 'Calm' : 'Smoothest');
 import { GreenLatch } from '../tuner/latch';
 import { Gauge } from './Gauge';
 import { Strip, type NeedleState, type StripTarget } from './Strip';
 import { Strobe } from './Strobe';
 
 const SOURCE_URL = 'https://github.com/emptytown/moshly-Hz';
-const UI_HZ = 12; // text readouts refresh at most this often so the digits stay readable
+/** Text readouts refresh at most this often so the digits stay readable: 20 a second when raw, 12 at the default, 4 when smoothest. */
+const uiHz = (smoothing: number) => Math.round(20 - 16 * smoothing / 100);
 
 interface View { reading: Reading; targetMidi: number; cents: number; course: number | null; sameNote: number[] }
 
@@ -25,7 +28,7 @@ export function App() {
   const [sheet, setSheet] = useState<'mode' | 'settings' | null>(null);
   const [locked, setLocked] = useState<number | null>(null);
   const session = useRef<Session | null>(null);
-  const tracker = useRef(new Tracker(settings.a4));
+  const tracker = useRef(new Tracker(settings.a4, settings.smoothing));
   const live = useRef<StripTarget>({ midi: null, targetMidi: null, state: 'idle', held: false });
   const lastUi = useRef(0);
   const shown = useRef(false);
@@ -41,6 +44,7 @@ export function App() {
   const set = (p: Partial<Settings>) => setSettings((s) => { const n = { ...s, ...p }; saveSettings(n); return n; });
 
   useEffect(() => { tracker.current.a4 = settings.a4; tracker.current.reset(); }, [settings.a4]);
+  useEffect(() => { tracker.current.smoothing = settings.smoothing; }, [settings.smoothing]);
   useEffect(() => setLocked(null), [settings.tuningId]);
 
   // Everything the frame handler needs, read through a ref so the handler itself never changes.
@@ -68,7 +72,7 @@ export function App() {
       latched.current = green ? 'in' : base === 'in' ? 'close' : base;
     }
     live.current = { midi: r?.midi ?? null, targetMidi: v?.targetMidi ?? null, state: latched.current, held: !!r?.held, cents: v?.cents ?? null };
-    if (now - lastUi.current > 1000 / UI_HZ || !!r !== shown.current) { lastUi.current = now; shown.current = !!r; setReading(r); }
+    if (now - lastUi.current > 1000 / uiHz(ctx.current.settings.smoothing) || !!r !== shown.current) { lastUi.current = now; shown.current = !!r; setReading(r); }
   }
 
   async function start(over: Partial<Settings> = {}) {
@@ -356,9 +360,19 @@ function SettingsSheet({ s, set, onClose, inputs, channels, running, onInput, on
       </div>
       <div class="field"><span>Note names</span><Seg label="Note names" value={s.notation} onChange={(notation) => set({ notation })} options={[['sharp', 'C♯ D'], ['flat', 'D♭ D'], ['solfege', 'Dó Ré Mi']] as [Notation, string][]} /></div>
       <div class="field"><span>Display</span><Seg label="Display" value={s.view} onChange={(view) => set({ view })} options={[['ruler', 'Ruler'], ['strobe', 'Strobe']] as ['ruler' | 'strobe', string][]} /></div>
+      <div class="field">
+        <span>Smoothing</span>
+        <div class="slider">
+          <small>Raw</small>
+          <input type="range" min={0} max={100} step={10} value={s.smoothing} aria-label="Smoothing" aria-valuetext={smoothingWord(s.smoothing)} onInput={(e) => set({ smoothing: Number((e.target as HTMLInputElement).value) })} />
+          <small>Smooth</small>
+          {s.smoothing !== SMOOTHING_DEFAULT && <button class="btn sm" onClick={() => set({ smoothing: SMOOTHING_DEFAULT })}>Reset</button>}
+        </div>
+      </div>
       <div class="field"><span>In tune within</span><Seg label="In tune within" value={s.tolerance} onChange={(tolerance) => set({ tolerance })} options={[[2, '±2 ¢'], [3, '±3 ¢'], [5, '±5 ¢']]} /></div>
       <label class="field toggle"><span>Keep screen on while tuning</span><input type="checkbox" checked={s.keepAwake} onChange={(e) => set({ keepAwake: (e.target as HTMLInputElement).checked })} /></label>
       <p class="muted">Green turns on inside this window and holds while the note stays audibly in tune, so small wobbles of a real string do not flicker. Strobe shows even 1 cent as a slow drift.</p>
+      <p class="muted">Smoothing: to the left the reading follows every tiny change of the string (quicker, jumpier); to the right it glides and settles (calmer, a little slower). The middle is the default.</p>
       <p class="muted">Signal % is how far the reading can be trusted: steadiness of the pitch, how clean the harmonics are and whether the input is strong enough. It is not a volume meter.</p>
     </Sheet>
   );

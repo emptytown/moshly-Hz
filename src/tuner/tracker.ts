@@ -12,10 +12,24 @@ export interface Reading {
   clipped: boolean;
 }
 
-const MEDIAN = 5;
 const HOLD_MS = 1600;
 const STEP_CENTS = 12; // a change larger than this needs a few frames of agreement before the display follows
-const CONFIRM = 3;
+
+/** The user's smoothing, 0 (raw: every frame shown) to 100 (calm). 50 is the tuned default. */
+export const SMOOTHING_DEFAULT = 50;
+
+/**
+ * What a smoothing value means. Up to 50 it only widens the median and the frames a new note must agree on
+ * (50 = median of 5, 3 frames). Above 50 an exponential glide is added on top, up to 400 ms at 100.
+ */
+export function smoothingParams(smoothing: number) {
+  const s = Math.max(0, Math.min(100, smoothing)) / 100;
+  return {
+    median: 1 + Math.round(s * 8),
+    confirm: 1 + Math.round(s * 4),
+    glideMs: s <= 0.5 ? 0 : (s - 0.5) * 2 * 400,
+  };
+}
 
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 
@@ -28,15 +42,20 @@ export class Tracker {
   private pending: number[] = [];
   private last: Reading | null = null;
   private lastVoiced = -Infinity;
+  private shown: number | null = null; // displayed cents, after the glide
+  private p = smoothingParams(SMOOTHING_DEFAULT);
 
-  constructor(public a4 = 440) {}
+  constructor(public a4 = 440, smoothing = SMOOTHING_DEFAULT) { this.smoothing = smoothing; }
 
-  reset() { this.hist = []; this.pending = []; this.last = null; this.lastVoiced = -Infinity; }
+  /** Changes take effect on the next frame; the current note is kept. */
+  set smoothing(v: number) { this.p = smoothingParams(v); }
+
+  reset() { this.hist = []; this.pending = []; this.last = null; this.lastVoiced = -Infinity; this.shown = null; }
 
   push(f: RawFrame, now: number): Reading | null {
     if (!f.voiced) {
       if (this.last && now - this.lastVoiced < HOLD_MS) return { ...this.last, held: true };
-      this.hist = []; this.pending = []; this.last = null;
+      this.hist = []; this.pending = []; this.last = null; this.shown = null;
       return null;
     }
     const c = 1200 * Math.log2(f.hz / this.a4);
@@ -45,17 +64,21 @@ export class Tracker {
       // First sound, a new note or a glitch (pick attack, a knock): follow only once a few frames agree with each other.
       if (this.pending.length && Math.abs(c - median(this.pending)) > STEP_CENTS) this.pending = [];
       this.pending.push(c);
-      if (this.pending.length < CONFIRM) return this.last ? { ...this.last, held: false } : null;
-      this.hist = [...this.pending];
+      if (this.pending.length < this.p.confirm) return this.last ? { ...this.last, held: false } : null;
+      this.hist = this.pending.slice(-this.p.median);
       this.pending = [];
+      this.shown = null; // a new note is shown at once, never glided into
     } else {
       // Small moves (turning a peg) are followed at once, through the median.
       this.pending = [];
       this.hist.push(c);
-      if (this.hist.length > MEDIAN) this.hist.shift();
+      while (this.hist.length > this.p.median) this.hist.shift();
     }
 
-    const cents = median(this.hist);
+    const target = median(this.hist);
+    const dt = Math.max(0, now - this.lastVoiced);
+    const cents = this.shown === null || this.p.glideMs === 0 ? target : this.shown + (target - this.shown) * (1 - Math.exp(-dt / this.p.glideMs));
+    this.shown = cents;
     const hz = this.a4 * 2 ** (cents / 1200);
     this.lastVoiced = now;
     this.last = { hz, midi: midiFromHz(hz, this.a4), quality: quality(f, spread(this.hist)), held: false, clipped: f.clipped };
