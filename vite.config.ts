@@ -5,11 +5,10 @@ export default defineConfig({
   plugins: [preact()],
   build: {
     target: 'es2022',
-    assetsInlineLimit: 0, // the WASM and the audio worklet must stay separate, cacheable files
+    assetsInlineLimit: 0, // the audio worklet must stay a separate, cacheable file
     sourcemap: false,
     chunkSizeWarningLimit: 700, // the worker chunk carries the engine; the initial bundle has its own budget (scripts/size.mjs)
   },
-  // Classic (IIFE) worker on purpose: the essentia WASM glue only detects a worker via importScripts,
-  // which module workers do not have. Same setup as Tonic.
+  // Classic (IIFE) worker: works in every browser Hz supports. MCore (the tuner bridge) is plain TypeScript, no WASM.
   worker: { format: 'iife' },
 });

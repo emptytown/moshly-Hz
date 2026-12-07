@@ -14,7 +14,7 @@
     "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
-    "essentia.js": "^0.1.3",
+    "@emptytown/mcore": "1.5.0",
     "preact": "^11.2.0"
   },
   "devDependencies": {

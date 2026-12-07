@@ -1,4 +1,4 @@
-import type { RawFrame } from '../engine/tonic/pitch';
+import type { TunerFrame as RawFrame } from '@emptytown/mcore/tuner';
 import { midiFromHz } from './notes';
 
 export interface Reading {

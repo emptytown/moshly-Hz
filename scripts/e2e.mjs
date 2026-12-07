@@ -162,7 +162,7 @@ for (const [file, still] of [['a2-110.wav', true], ['b2-126.wav', false]]) {
   } else console.log('     note: this Chromium delivered the fake input as mono, channel picker not shown');
   if (shots) await page.screenshot({ path: path.join(shots, '6-interface-input2.png') });
   const foot = await page.locator('footer').innerText();
-  if (!/Tonic engine \d+\.\d+\.\d+/.test(foot)) fail('engine version missing in footer'); else ok('footer shows ' + /Tonic engine [\d.]+/.exec(foot)[0]);
+  if (!/MCore \d+\.\d+\.\d+/.test(foot)) fail('engine version missing in footer'); else ok('footer shows ' + /MCore [\d.]+/.exec(foot)[0]);
   await browser.close();
 }
 

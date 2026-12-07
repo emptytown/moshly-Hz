@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { MicError, listInputs, startSession, type ChannelMode, type InputDevice, type Session } from '../audio/session';
-import engineLock from '../engine/tonic/engine.lock.json';
-import type { RawFrame } from '../engine/tonic/pitch';
+import pkg from '../../package.json';
+import type { TunerFrame as RawFrame } from '@emptytown/mcore/tuner';
 import { A4_MAX, A4_MIN, loadSettings, saveSettings, type Settings } from '../state/settings';
 import { centsBetween, fmtCents, fmtHz, hzFromMidi, noteLabel, noteParts, octaveOf, type Notation } from '../tuner/notes';
 import { CHROMATIC, GROUPS, TUNINGS, coursesWithNote, nearestString, tuningById, type Tuning } from '../tuner/tunings';
@@ -239,7 +239,7 @@ export function App() {
       </main>
 
       <footer>
-        Hz · free in the <a href="https://moshly.io">Moshly</a> set · Tonic engine {engineLock.version} · A4 = {settings.a4} Hz · <a href={SOURCE_URL}>Source (AGPL)</a>
+        Hz · free in the <a href="https://moshly.io">Moshly</a> set · MCore {pkg.dependencies['@emptytown/mcore']} · A4 = {settings.a4} Hz · <a href={SOURCE_URL}>Source (AGPL)</a>
       </footer>
 
       {sheet === 'mode' && <ModeSheet current={settings.tuningId} notation={settings.notation} onPick={(id) => { set({ tuningId: id }); setSheet(null); }} onClose={() => setSheet(null)} />}
