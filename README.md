@@ -73,6 +73,7 @@ A PR is opened only when the engine files or the essentia.js version actually ch
 | Rule | How it is met |
 |---|---|
 | Analysis only on the device | AudioWorklet → Web Worker. No backend, static files only. |
+| Moshly login | Needed, like every Moshly app. `src/main.tsx` starts the tuner only after `MoshlyGate` (`src/lib/moshlyGate.ts`, copied from `emptytown/moshly-modules`, do not edit the copy): it redeems the one-time `?token=` from moshly.io (the only call to another site, hence `connect-src https://moshly.io`), refuses a token issued for another app and keeps the user for 7 days. Signed out, it goes to `https://moshly.io/app?app=hz`. On localhost it runs without an account. |
 | No network while tuning | The engine and its WASM are fetched on the first **Start**; after that, zero requests (asserted in `scripts/e2e.mjs`). |
 | Microphone | Only after the Start button. Stopped when the tab is hidden. `Permissions-Policy: microphone=(self "https://moshly.io")`; inside the Moshly frame the iframe also needs `allow="microphone"`. |
 | Strict CSP | `public/_headers`: the page has no eval; only the pitch worker gets `'unsafe-eval' 'wasm-unsafe-eval'` (Emscripten embind needs it), as in Tonic. |
