@@ -1,9 +1,9 @@
-# Cloudflare Pages headers. Everything served here is static; there is no API and no analytics.
+# Cloudflare Pages headers. Everything served here is static; there is no API and no analytics. The page calls moshly.io once to sign in (MoshlyGate).
 
 # The page itself: strict CSP, no eval of any kind. The microphone is allowed for this origin and for the Moshly frame
 # (the frame must also set allow="microphone").
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://moshly.io
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self' https://moshly.io; img-src 'self' data:; style-src 'self'; font-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://moshly.io
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: microphone=(self "https://moshly.io"), camera=(), geolocation=(), interest-cohort=()
