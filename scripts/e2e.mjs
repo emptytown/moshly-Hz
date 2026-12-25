@@ -166,5 +166,20 @@ for (const [file, still] of [['a2-110.wav', true], ['b2-126.wav', false]]) {
   await browser.close();
 }
 
+/* 9. The look follows Moshly's cookies, and changes when the user comes back with another choice */
+{
+  const { browser, page, errors } = await open('a2-110.wav');
+  const look = () => page.evaluate(() => { const d = document.documentElement; return `${d.dataset.skin} ${d.dataset.mode} ${getComputedStyle(d).backgroundColor}`; });
+  const expect = async (want, what) => { const got = await look(); if (got !== want) fail(`look, ${what}: ${got}, expected ${want}`); else ok(`look, ${what}: ${got}`); };
+  await expect('neo dark rgb(24, 24, 24)', 'nothing chosen');
+  for (const [skin, mode, bg] of [['neo', 'light', 'rgb(255, 243, 221)'], ['legacy', 'light', 'rgb(245, 246, 250)'], ['legacy', 'dark', 'rgb(14, 15, 20)'], ['neo', 'dark', 'rgb(24, 24, 24)']]) {
+    await page.evaluate(([s, m]) => { document.cookie = `moshly_skin=${s}.${Date.now()}; path=/`; document.cookie = `moshly_theme=${m}.${Date.now()}; path=/`; dispatchEvent(new Event('focus')); }, [skin, mode]);
+    await expect(`${skin} ${mode} ${bg}`, 'chosen in Moshly');
+    if (shots) await page.screenshot({ path: path.join(shots, `8-look-${skin}-${mode}.png`) });
+  }
+  if (errors.length) fail('console errors: ' + errors.join(' | '));
+  await browser.close();
+}
+
 server.kill();
 console.log(process.exitCode ? 'E2E FAILED' : 'E2E PASSED');

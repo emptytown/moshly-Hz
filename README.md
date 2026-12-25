@@ -25,6 +25,9 @@ Licensed AGPL-3.0 (see [Licence](#licence)).
 - **Any input:** the device microphone, a headset, or a **line / instrument input** through an audio interface or adapter
   (pick it under Settings → Input; the choice is remembered). On a 2-channel interface, **Auto** follows the input that carries
   the instrument, or force Input 1 / Input 2. Unplugging an interface stops the tuner with a message; a missing saved input falls back to the default.
+- **Look:** Hz follows the one chosen in Moshly (Neo Brut or Legacy Purple, day or night) through the `moshly_skin` / `moshly_theme` cookies
+  (`src/lib/look.ts`) and has no picker of its own. `src/styles/app.css` draws Legacy at night, `skins.css` the other three. Use the colour roles there,
+  never fixed colours. `src/styles/moshly.css`, `moshlySkins.ts` and `moshlyShell.ts` are vendored copies: do not edit them.
 - **No dB anywhere.** The level of the input only feeds the signal %, it is never shown as a meter.
 
 ## How the reading works
@@ -105,7 +108,7 @@ node scripts/e2e.mjs fixtures [screenshots-dir]
 
 | Measure | Result |
 |---|---|
-| Initial bundle, gzip (HTML + JS + CSS, no worker, no WASM) | **17.2 KB** (budget 150 KB) |
+| Initial bundle, gzip (HTML + JS + CSS, no worker, no WASM) | **27.3 KB** (budget 150 KB) |
 | Pitch worker, gzip (lazy) | 45.3 KB |
 | WASM engine, gzip (lazy, cached, shared file with Tonic) | 527 KB |
 | Start tap to first reading, fake mic, warm container | about 0.4 to 1.2 s |

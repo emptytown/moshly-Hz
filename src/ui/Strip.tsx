@@ -1,10 +1,9 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { LOOK_EVENT, cssVar as css } from '../lib/look';
 import { noteParts, type Notation } from '../tuner/notes';
 
 export type NeedleState = 'idle' | 'off' | 'close' | 'in';
 export interface StripTarget { midi: number | null; targetMidi: number | null; state: NeedleState; held: boolean; cents?: number | null }
-
-const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /**
  * The horizontal reading: a ruler of notes slides under a fixed centre needle. The played pitch is always at the needle,
@@ -20,7 +19,10 @@ export function Strip({ live, notation }: { live: { current: StripTarget }; nota
     const cv = canvas.current!;
     const g = cv.getContext('2d')!;
     let raf = 0, pos = 57, last = performance.now(), w = 0, h = 0, dpr = 1;
-    const colors = { text: css('--color-text-primary'), dim: css('--color-text-tertiary'), tick: css('--color-text-secondary'), off: css('--color-error'), close: css('--color-warning'), in: css('--color-success'), idle: css('--color-border-strong') };
+    const readColors = () => ({ text: css('--color-text-primary'), dim: css('--color-text-tertiary'), tick: css('--color-text-secondary'), off: css('--color-error'), close: css('--color-warning'), in: css('--color-success'), idle: css('--color-border-strong'), font: css('--font-sans'), glow: Number(css('--glow')) });
+    let colors = readColors();
+    const onLook = () => { colors = readColors(); };
+    addEventListener(LOOK_EVENT, onLook);
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const resize = () => {
@@ -79,7 +81,6 @@ export function Strip({ live, notation }: { live: { current: StripTarget }; nota
 
       // Note labels with a lens: biggest and brightest at the needle, smaller towards the edges.
       const big = Math.round(Math.min(68, Math.max(42, pps * 0.62)));
-      const font = css('--font-sans');
       for (let n = base - span; n <= base + span; n++) {
         const x = cx + (n - pos) * pps;
         if (x < -pps || x > w + pps) continue;
@@ -89,14 +90,14 @@ export function Strip({ live, notation }: { live: { current: StripTarget }; nota
         const size = big * (0.62 + 0.38 * l) * (p.name.length > 1 ? 0.72 : 1);
         g.fillStyle = on ? colors.text : colors.dim;
         g.globalAlpha = on ? 1 : (active ? 0.85 : 0.55) * (0.2 + 0.8 * l);
-        if (on && t.state === 'in' && !t.held) { g.shadowColor = colors.in; g.shadowBlur = 22; }
-        g.font = `${on ? 800 : 700} ${size}px ${font}`;
+        if (on && t.state === 'in' && !t.held) { g.shadowColor = colors.in; g.shadowBlur = 22 * colors.glow; }
+        g.font = `${on ? 800 : 700} ${size}px ${colors.font}`;
         g.textAlign = 'center'; g.textBaseline = 'alphabetic';
         const nameW = g.measureText(p.name).width;
         const baseY = labelY + size * 0.35;
         g.fillText(p.name, x, baseY);
         g.shadowBlur = 0;
-        g.font = `600 ${Math.round(size * 0.34)}px ${font}`;
+        g.font = `600 ${Math.round(size * 0.34)}px ${colors.font}`;
         g.textAlign = 'left';
         if (p.accidental) g.fillText(p.accidental, x + nameW / 2 + 2, baseY - size * 0.5);
         g.globalAlpha *= 0.7;
@@ -114,7 +115,7 @@ export function Strip({ live, notation }: { live: { current: StripTarget }; nota
       // Fixed needle with rounded triangles top and bottom, glowing in the state colour.
       const top = h * 0.08, bot = h * 0.92;
       g.globalAlpha = t.held ? 0.5 : 1;
-      g.shadowColor = col; g.shadowBlur = t.state === 'idle' ? 0 : t.state === 'in' ? 20 : 10;
+      g.shadowColor = col; g.shadowBlur = colors.glow * (t.state === 'idle' ? 0 : t.state === 'in' ? 20 : 10);
       g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2.5; g.lineJoin = 'round';
       g.beginPath(); g.moveTo(cx, top + 12); g.lineTo(cx, bot - 12); g.stroke();
       g.lineWidth = 3;
@@ -125,7 +126,7 @@ export function Strip({ live, notation }: { live: { current: StripTarget }; nota
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); removeEventListener(LOOK_EVENT, onLook); };
   }, []);
 
   return <canvas ref={canvas} class="strip" role="img" aria-label="Pitch ruler. The played pitch sits under the centre needle." />;

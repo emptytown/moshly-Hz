@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { LOOK_EVENT, cssVar as css } from '../lib/look';
 import { noteParts, type Notation } from '../tuner/notes';
 import type { StripTarget } from './Strip';
-
-const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** Bands per row and their relative speed: like the octave rings of a mechanical strobe, each row runs twice as fast. */
 const ROWS = [{ bars: 6, speed: 1 }, { bars: 12, speed: 2 }, { bars: 24, speed: 4 }];
@@ -23,8 +22,10 @@ export function Strobe({ live, notation }: { live: { current: StripTarget }; not
     const g = cv.getContext('2d')!;
     let raf = 0, last = performance.now(), w = 0, h = 0, dpr = 1;
     const phase = ROWS.map(() => 0);
-    const colors = { text: css('--color-text-primary'), dim: css('--color-text-tertiary'), off: css('--color-error'), close: css('--color-warning'), in: css('--color-success'), idle: css('--color-border-strong') };
-    const font = css('--font-sans');
+    const readColors = () => ({ text: css('--color-text-primary'), dim: css('--color-text-tertiary'), off: css('--color-error'), close: css('--color-warning'), in: css('--color-success'), idle: css('--color-border-strong'), font: css('--font-sans'), glow: Number(css('--glow')), well: css('--strobe-well') });
+    let colors = readColors();
+    const onLook = () => { colors = readColors(); };
+    addEventListener(LOOK_EVENT, onLook);
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const resize = () => { dpr = Math.min(3, devicePixelRatio || 1); const r = cv.getBoundingClientRect(); w = r.width; h = r.height; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); };
     const ro = new ResizeObserver(resize); ro.observe(cv); resize();
@@ -45,15 +46,15 @@ export function Strobe({ live, notation }: { live: { current: StripTarget }; not
         const p = noteParts(t.targetMidi, notationRef.current);
         const size = Math.min(64, h * 0.2);
         g.fillStyle = colors.text; g.globalAlpha = t.held ? 0.5 : 1;
-        g.font = `800 ${p.name.length > 1 ? size * 0.75 : size}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = `800 ${p.name.length > 1 ? size * 0.75 : size}px ${colors.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
         const nw = g.measureText(p.name).width;
         g.fillText(p.name, w / 2, top);
-        g.font = `600 ${Math.round(size * 0.36)}px ${font}`; g.textAlign = 'left';
+        g.font = `600 ${Math.round(size * 0.36)}px ${colors.font}`; g.textAlign = 'left';
         if (p.accidental) g.fillText(p.accidental, w / 2 + nw / 2 + 3, top - size * 0.25);
         g.globalAlpha *= 0.7; g.fillText(String(p.octave), w / 2 + nw / 2 + 3, top + size * 0.2);
         g.globalAlpha = 1;
       } else {
-        g.fillStyle = colors.dim; g.font = `600 15px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = colors.dim; g.font = `600 15px ${colors.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText('Strobe', w / 2, top);
       }
 
@@ -61,13 +62,13 @@ export function Strobe({ live, notation }: { live: { current: StripTarget }; not
       const x0 = 8, x1 = w - 8, y0 = h * 0.36, y1 = h * 0.9, rowH = (y1 - y0) / ROWS.length;
       g.save();
       roundRect(g, x0, y0, x1 - x0, y1 - y0, 14); g.clip();
-      g.fillStyle = 'rgba(255,255,255,0.035)'; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+      g.fillStyle = colors.well; g.fillRect(x0, y0, x1 - x0, y1 - y0);
       ROWS.forEach((row, i) => {
         const period = (x1 - x0) / row.bars;
         if (active && !reduce) phase[i] = (phase[i] + cents * PX_PER_CENT * row.speed * dt) % period;
         const y = y0 + i * rowH + 3, hh = rowH - 6;
         g.fillStyle = col; g.globalAlpha = active ? 0.9 - i * 0.18 : 0.25;
-        if (t.state === 'in' && active) { g.shadowColor = col; g.shadowBlur = 12; }
+        if (t.state === 'in' && active) { g.shadowColor = col; g.shadowBlur = 12 * colors.glow; }
         for (let x = x0 - period + (((phase[i] % period) + period) % period); x < x1; x += period) g.fillRect(x, y, period / 2, hh);
         g.shadowBlur = 0;
       });
@@ -80,14 +81,14 @@ export function Strobe({ live, notation }: { live: { current: StripTarget }; not
       g.restore();
 
       // Direction hints under the bands.
-      g.fillStyle = colors.dim; g.font = `600 12px ${font}`; g.textBaseline = 'top';
+      g.fillStyle = colors.dim; g.font = `600 12px ${colors.font}`; g.textBaseline = 'top';
       g.textAlign = 'left'; g.fillText('◀ flat', x0 + 4, y1 + 8);
       g.textAlign = 'right'; g.fillText('sharp ▶', x1 - 4, y1 + 8);
 
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); removeEventListener(LOOK_EVENT, onLook); };
   }, []);
 
   return <canvas ref={canvas} class="strip strobe" role="img" aria-label="Strobe. Bands stand still when in tune, drift right when sharp and left when flat." />;

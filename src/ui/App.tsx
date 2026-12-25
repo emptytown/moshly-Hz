@@ -7,6 +7,7 @@ import { centsBetween, fmtCents, fmtHz, hzFromMidi, noteLabel, noteParts, octave
 import { CHROMATIC, GROUPS, TUNINGS, coursesWithNote, nearestString, tuningById, type Tuning } from '../tuner/tunings';
 import { Tracker, qualityWord, type Reading } from '../tuner/tracker';
 import { GreenLatch } from '../tuner/latch';
+import { LOOK_EVENT, cssVar, shell } from '../lib/look';
 import { Gauge } from './Gauge';
 import { Strip, type NeedleState, type StripTarget } from './Strip';
 import { Strobe } from './Strobe';
@@ -137,8 +138,10 @@ export function App() {
   const aura = v && !v.reading.held ? state : 'idle';
   useEffect(() => {
     document.documentElement.dataset.tint = tint;
-    const colors: Record<string, string> = { idle: '#0E0F14', off: '#2A0E13', close: '#2A220B', in: '#0B2A19' };
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', colors[tint] ?? colors.idle);
+    const paint = () => document.querySelector('meta[name=theme-color]')?.setAttribute('content', cssVar(tint === 'idle' ? '--color-bg-primary' : `--${tint}-3`));
+    paint();
+    addEventListener(LOOK_EVENT, paint);
+    return () => removeEventListener(LOOK_EVENT, paint);
   }, [tint]);
 
   // A string counts as tuned once it has sat in the green for half a second. A short tick on phones that can vibrate.
@@ -164,7 +167,8 @@ export function App() {
           <span class="clip">{modeName}</span>
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
-        <div class="brand" aria-label="Hz, a Moshly app"><span class="mark">Hz</span></div>
+        {/* Inside Moshly the bar above already shows the tool's icon and name. */}
+        {!shell.inShell && <div class="brand" aria-label="Hz, a Moshly app"><span class="mark">Hz</span></div>}
         <button class="icon" onClick={() => setSheet('settings')} aria-label="Settings">
           <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M10.3 2.5h3.4l.5 2.6a7.5 7.5 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.8a7.6 7.6 0 0 1 0 2.2l2 1.8-1.7 2.9-2.5-.9a7.5 7.5 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a7.5 7.5 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.8a7.6 7.6 0 0 1 0-2.2l-2-1.8 1.7-2.9 2.5.9a7.5 7.5 0 0 1 1.9-1.1z" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
         </button>
@@ -239,7 +243,7 @@ export function App() {
       </main>
 
       <footer>
-        Hz · free in the <a href="https://moshly.io">Moshly</a> set · Tonic engine {engineLock.version} · A4 = {settings.a4} Hz · <a href={SOURCE_URL}>Source (AGPL)</a>
+        Hz · free in the <a href="https://moshly.io" target={shell.hubLinkTarget}>Moshly</a> set · Tonic engine {engineLock.version} · A4 = {settings.a4} Hz · <a href={SOURCE_URL}>Source (AGPL)</a>
       </footer>
 
       {sheet === 'mode' && <ModeSheet current={settings.tuningId} notation={settings.notation} onPick={(id) => { set({ tuningId: id }); setSheet(null); }} onClose={() => setSheet(null)} />}
