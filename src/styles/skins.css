@@ -1,0 +1,127 @@
+/* The looks Hz can take. app.css draws Legacy Purple at night; this file adds Legacy by day and Neo Brut.
+   Day and night only change colours: every shape belongs to the skin. Token values come from moshly.css (vendored). */
+
+/* ── Colour roles ── */
+html:is([data-skin="neo"], [data-mode="light"]) {
+  --color-bg-primary: var(--nb-paper); --color-bg-secondary: var(--nb-paper-2); --color-bg-surface: var(--nb-card);
+  --color-text-primary: var(--nb-ink); --color-text-secondary: var(--nb-muted); --color-text-tertiary: var(--nb-muted);
+  --color-border-subtle: var(--nb-line); --color-border-strong: var(--nb-line-strong);
+}
+html[data-mode="light"] {
+  --tone: 17 17 17; --panel: 255 255 255; --page: 245 246 250;
+  --color-bg-overlay: rgb(17 17 17 / .45); --color-text-inverted: #FFFFFF;
+  --color-success: #0B7F3F; --color-success-subtle: rgb(11 127 63 / .14);
+  --color-warning: #B36B00; --color-warning-subtle: rgb(179 107 0 / .16);
+  --color-error: #D11A1A; --color-error-subtle: rgb(209 26 26 / .12);
+  --off-ink: #A81414; --close-ink: #7A4900;
+  --off-1: #FFB3AD; --off-2: #FFCBC6; --off-3: #FFE1DE;
+  --close-1: #FFD970; --close-2: #FFE59B; --close-3: #FFF0C7;
+  --in-1: #86E8AE; --in-2: #ADF0C8; --in-3: #D3F7E1;
+  --peg: var(--nb-card); --peg-in: #C9F5DA;
+  --vignette: transparent; --strobe-well: rgb(17 17 17 / .05);
+}
+/* A dark glow on a light page only looks dirty */
+html[data-mode="light"] { --glow: 0; }
+html[data-mode="light"] .readout.in .hz { text-shadow: none; }
+html[data-mode="light"] .gauge .g-dot { filter: none; }
+html[data-mode="light"] .warn-text { color: var(--close-ink); }
+html[data-skin="legacy"][data-mode="light"] { --color-accent-hover: #5B4DFF; }
+html[data-skin="legacy"][data-mode="light"] :is(.sheet, .sheet > .row:first-child) { background: var(--nb-card); }
+html[data-skin="legacy"] .btn.primary { color: var(--nb-on); }
+html[data-skin="legacy"] .brand .mark { color: var(--nb-on); }
+html[data-skin="legacy"][data-mode="light"] .mode { box-shadow: var(--nb-shadow-sm); }
+html[data-skin="legacy"][data-mode="light"] .string .peg { border-color: var(--nb-line-strong); box-shadow: var(--nb-shadow-sm); }
+
+/* The peg carries the state colour; no box behind the string */
+html[data-skin] .app .string.on { background: none; }
+
+/* ── Neo Brut ── */
+html[data-skin="neo"] {
+  --font-sans: var(--nb-font-family-base); --glow: 0; --line: var(--nb-border-width) solid var(--nb-line);
+  --color-accent-primary: var(--nb-lime); --color-accent-hover: var(--nb-focus); --color-border-accent: var(--nb-line);
+  --color-accent-subtle: var(--nb-lime); --peg: var(--nb-card); --vignette: transparent;
+}
+/* Flat full-screen colours, no gradients */
+html[data-skin="neo"][data-mode="dark"] {
+  --page: 24 24 24; --panel: 35 35 35; --peg-in: #0F5A33;
+  --color-success: #3DDC84; --color-warning: #FFC53D; --color-error: var(--nb-red-ink);
+  --off-1: #6B1A1A; --off-2: #6B1A1A; --off-3: #6B1A1A; --close-1: #5E4705; --close-2: #5E4705; --close-3: #5E4705; --in-1: #0D4F2C; --in-2: #0D4F2C; --in-3: #0D4F2C;
+}
+html[data-skin="neo"][data-mode="light"] {
+  --page: 255 243 221;
+  --off-1: #FF9C94; --off-2: #FF9C94; --off-3: #FF9C94; --close-1: #FFD65C; --close-2: #FFD65C; --close-3: #FFD65C; --in-1: #7DE8A8; --in-2: #7DE8A8; --in-3: #7DE8A8;
+}
+html[data-skin="neo"] body { font-weight: var(--nb-font-weight-body); }
+html[data-skin="neo"] :focus-visible { outline: 3px solid var(--nb-focus); }
+html[data-skin="neo"] a { color: var(--nb-ink); font-weight: 700; }
+html[data-skin="neo"] .aura .a-idle {
+  background: linear-gradient(var(--nb-grid) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, var(--nb-grid) 1px, transparent 1px) 0 0 / 28px 28px;
+}
+
+/* Raised, tappable */
+html[data-skin="neo"] :is(.mode, .btn, .chip-in, .viewsw, .stats div, .string .peg) {
+  background: var(--nb-card); color: var(--nb-ink); border: var(--line); box-shadow: var(--nb-shadow-sm);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-skin="neo"] :is(.mode, .btn, .chip-in) { border-radius: var(--nb-radius-control); font-weight: var(--nb-font-weight-label); }
+html[data-skin="neo"] :is(.mode, .btn, .chip-in):active { transform: translate(2px, 2px); box-shadow: none; }
+html[data-skin="neo"] :is(.mode-ic, .mode svg, .chip-in svg, .icon) { color: var(--nb-ink); }
+html[data-skin="neo"] .btn.primary { background: var(--nb-lime); color: var(--nb-on); }
+html[data-skin="neo"] .btn.primary:hover:not(:disabled) { background: var(--nb-lime-hover); }
+html[data-skin="neo"] .btn.big { box-shadow: var(--nb-shadow-md); }
+html[data-skin="neo"] .btn.big:active { transform: translate(4px, 4px); box-shadow: none; }
+html[data-skin="neo"] .brand .mark { background: var(--nb-purple); color: var(--nb-on); border: var(--line); border-radius: var(--nb-radius-control); font-weight: 900; }
+html[data-skin="neo"] .chip-in small { color: var(--nb-on); }
+html[data-skin="neo"] .pulse { display: none; }
+html[data-skin="neo"] .start { background: radial-gradient(65% 55% at 50% 50%, rgb(var(--page) / .94) 45%, rgb(var(--page) / .6) 70%, transparent 90%); }
+html[data-skin="neo"] .start .muted { color: var(--nb-ink); }
+
+/* Display switch and segmented choices */
+html[data-skin="neo"] .viewsw { border-radius: var(--nb-radius-block); }
+html[data-skin="neo"] .viewsw button { border-radius: 4px; color: var(--nb-ink); }
+html[data-skin="neo"] :is(.viewsw, .seg) button.on { background: var(--nb-lime); color: var(--nb-on); }
+html[data-skin="neo"] .seg button { background: var(--nb-card); color: var(--nb-ink); border: var(--line); border-radius: var(--nb-radius-control); font-weight: 700; }
+
+/* Strings */
+html[data-skin="neo"] .string .peg b { font-weight: 900; }
+html[data-skin="neo"] .string small { color: var(--nb-ink); font-weight: 800; }
+html[data-skin="neo"] .string.on .peg { box-shadow: var(--nb-shadow-md); }
+html[data-skin="neo"] .string.on.off .peg { border-color: var(--color-error); }
+html[data-skin="neo"] .string.on.close .peg { border-color: var(--color-warning); }
+html[data-skin="neo"] .string.on.in .peg { background: var(--peg-in); border-color: var(--color-success); }
+html[data-skin="neo"] .string.locked .peg { outline: 3px solid var(--nb-focus); }
+
+/* Reading */
+html[data-skin="neo"] .readout .hz { font-weight: var(--nb-font-weight-display); color: var(--nb-ink); letter-spacing: -.045em; text-shadow: none; }
+html[data-skin="neo"] .hz .unit { font-weight: 800; color: var(--nb-muted); }
+html[data-skin="neo"] .readout .hz .dim { font-weight: 900; }
+html[data-skin="neo"] .gauge .g-dot { filter: none; stroke: var(--nb-ink); stroke-width: 2.5; }
+html[data-skin="neo"] .g-track { stroke: rgb(var(--tone) / .12); }
+html[data-skin="neo"] .g-color { stroke-width: 5; opacity: 1; }
+html[data-skin="neo"] .gauge.idle .g-color { opacity: .45; }
+html[data-skin="neo"] .g-lab { fill: var(--nb-ink); font-weight: 800; }
+html[data-skin="neo"] .cents:not(:has(.idle)) { background: var(--nb-card); border: var(--line); border-radius: var(--nb-radius-control); }
+html[data-skin="neo"] .cents i { border-radius: 4px; font-weight: 800; }
+html[data-skin="neo"] .stats div { border-radius: var(--nb-radius-block); }
+html[data-skin="neo"] .stats dt { font-weight: 800; }
+html[data-skin="neo"] .stats dd { font-weight: 900; }
+html[data-skin="neo"] .bars i { border-radius: 0; }
+html[data-skin="neo"] .error { border: var(--line); border-radius: var(--nb-radius-control); background: var(--nb-card); font-weight: 700; }
+
+/* Sheets */
+html[data-skin="neo"] .sheet { background: var(--nb-paper); border: var(--line); border-bottom: 0; border-radius: 14px 14px 0 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-skin="neo"] .sheet > .row:first-child { background: var(--nb-paper); }
+html[data-skin="neo"] .sheet h2 { font-weight: 900; letter-spacing: -.03em; }
+html[data-skin="neo"] .sheet h3 { font-weight: 800; color: var(--nb-ink); }
+html[data-skin="neo"] .field > span { color: var(--nb-ink); font-weight: 800; }
+html[data-skin="neo"] :is(.search, .in-item) { background: var(--nb-card); border: var(--line); border-radius: var(--nb-radius-control); }
+html[data-skin="neo"] .item { border-radius: var(--nb-radius-control); }
+html[data-skin="neo"] .item b { font-weight: 800; }
+html[data-skin="neo"] .item.on { box-shadow: inset 0 0 0 var(--nb-border-width) var(--nb-line); }
+html[data-skin="neo"] :is(.item, .in-item).on, html[data-skin="neo"] :is(.item, .in-item).on :is(small, svg) { background-color: var(--nb-lime); color: var(--nb-on); }
+@media (min-width: 700px) { html[data-skin="neo"] .sheet { border-bottom: var(--line); border-radius: 14px; } }
+
+/* ── Inside the Moshly frame ──
+   The bar above already clears the iPhone's status bar, but iOS still reports that inset in the frame. */
+html.framed .app { padding-top: 0; }
+html.framed .top { grid-template-columns: 1fr auto; }
