@@ -88,7 +88,8 @@ export async function startSession(onFrame: (f: RawFrame) => void, onError: (e: 
     const node = new AudioWorkletNode(ctx, 'hz-capture', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
       channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete',
-      processorOptions: { channel: opts.channel },
+      // A forced input belongs to the interface it was chosen on: a fallback or mono input has nothing on input 2.
+      processorOptions: { channel: fellBack || settings.channelCount === 1 ? 'auto' : opts.channel },
     });
     node.port.onmessage = (e: MessageEvent<{ channels?: number }>) => { if (e.data.channels) opts.onChannels?.(e.data.channels); };
     src.connect(node);

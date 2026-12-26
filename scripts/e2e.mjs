@@ -166,6 +166,15 @@ for (const [file, still] of [['a2-110.wav', true], ['b2-126.wav', false]]) {
   await browser.close();
 }
 
+/* 10. A saved interface that is gone: the channel forced on it must not silence the input used instead (the tone is on input 2) */
+{
+  const { browser, page } = await open('e2-input2.wav', `localStorage.setItem('moshly-hz:settings:v1', JSON.stringify({ inputId: 'gone', inputLabel: 'Old interface', channel: 0 }))`);
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  const t = await waitFor(page, /82\.\d\d Hz/);
+  if (!/82\.4[01] Hz/.test(t) || !/Old interface is not available/.test(t)) fail('fallback input is silent: ' + t); else ok('saved interface gone: the default input is read');
+  await browser.close();
+}
+
 /* 9. The look follows Moshly's cookies, and changes when the user comes back with another choice */
 {
   const { browser, page, errors } = await open('a2-110.wav');
