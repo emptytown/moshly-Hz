@@ -82,6 +82,8 @@ export function App() {
     setError(null); setNotice(null); setStarting(true);
     try {
       const sess = await startSession(onFrame, (e) => { setError(e.message); stop(); void refreshInputs(); }, { deviceId: s.inputId, channel: s.channel, onChannels: setChannels });
+      // Left while the microphone was opening (permission prompt, slow phone): the hidden handler had nothing to stop yet.
+      if (document.visibilityState === 'hidden') { sess.stop(); return; }
       session.current = sess;
       setInputLabel(sess.label);
       if (sess.fellBack) setNotice(`${s.inputLabel ?? 'The chosen input'} is not available, using ${sess.label}.`);
