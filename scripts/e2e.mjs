@@ -175,6 +175,26 @@ for (const [file, still] of [['a2-110.wav', true], ['b2-126.wav', false]]) {
   await browser.close();
 }
 
+/* 11. The page is hidden while the microphone is still opening: it must not stay open behind the user's back */
+{
+  const { browser, page } = await open('a2-110.wav', `(() => {
+    const md = navigator.mediaDevices, real = md.getUserMedia.bind(md); let state = 'visible';
+    md.getUserMedia = async (c) => { await new Promise((r) => setTimeout(r, 1000)); return (window.micStream = await real(c)); };
+    Object.defineProperty(document, 'visibilityState', { get: () => state });
+    window.setVisible = (v) => { state = v; document.dispatchEvent(new Event('visibilitychange')); };
+  })()`);
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  await page.evaluate(() => window.setVisible('hidden'));
+  await sleep(2500);
+  const mic = await page.evaluate(() => window.micStream?.getTracks()[0].readyState);
+  if (mic !== 'ended') fail('microphone left open on a hidden page: ' + mic); else ok('hidden while starting: the microphone is released');
+  await page.evaluate(() => window.setVisible('visible'));
+  await page.getByRole('button', { name: 'Start tuning' }).click();
+  const t = await waitFor(page, /110\.\d Hz/);
+  if (!/110\.0 Hz/.test(t)) fail('tuner does not start again: ' + t); else ok('and the tuner starts again');
+  await browser.close();
+}
+
 /* 9. The look follows Moshly's cookies, and changes when the user comes back with another choice */
 {
   const { browser, page, errors } = await open('a2-110.wav');
