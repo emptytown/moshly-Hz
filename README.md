@@ -3,7 +3,7 @@
 A free chromatic and string tuner in the [Moshly](https://moshly.io) set. It shows the **hertz**, the **predicted octave** and the
 **source quality** (% of input viability) of what you play. It runs on **MCore**, the Moshly audio engine (plain TypeScript, the same engine as
 [moshly-tonic](https://github.com/emptytown/moshly-tonic)) and works entirely in the browser: **no audio is uploaded or recorded**.
-Licensed AGPL-3.0 (see [Licence](#licence)).
+Proprietary (see [Licence](#licence)).
 
 - **Horizontal reading:** a ruler of notes slides under a fixed centre needle. A note left of the needle means you are sharp of it.
   Below it: a ±50 cent arc, the frequency in Hz, cents with "Tune up / Tune down / In tune", and four cards: note, octave, target Hz, signal %.
@@ -121,5 +121,5 @@ microphone permission and cache rules. Keep the project static (do not let `wran
 
 ## Licence
 
-AGPL-3.0-only (see `LICENSE`). Hz was AGPL because it bundled essentia.js; it no longer does, since the tuner is MCore, our
-own code. Changing the licence is a decision for the owners; until then this repository stays AGPL-3.0.
+Proprietary, all rights reserved (see `LICENSE`), MCore included. Versions published before this change were released under AGPL-3.0, because
+they bundled essentia.js, and remain available under it to whoever received them. Third-party components and their licences: `THIRD_PARTY_NOTICES.md`.

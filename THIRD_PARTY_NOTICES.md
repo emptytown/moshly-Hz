@@ -1,18 +1,14 @@
 # Third-party notices
 
-Hz is licensed under the **GNU Affero General Public License v3.0 only** (see `LICENSE`).
-It bundles the components below. Versions are the ones locked in `pnpm-lock.yaml`.
+Hz is proprietary (see `LICENSE`). Its tuner is MCore, our own code. It bundles the components below. Versions are the ones locked in `pnpm-lock.yaml`.
 
 ## Shipped to the browser
 
 | Component | Version | Licence | Notes |
 |---|---|---|---|
-| MCore (`@emptytown/mcore`) | 1.6.0 | Moshly, proprietary | The tuner (tuner bridge). Our own code. Hz no longer bundles essentia.js. |
+| MCore (`@emptytown/mcore`) | 1.6.0 | Moshly, proprietary | The tuner (tuner bridge). Our own code. |
 | [Preact](https://preactjs.com) | 11.2.0 | MIT | UI rendering. |
 | Moshly design tokens (`src/styles/tokens.css`) | copy | same organisation | Colour tokens copied from `emptytown/moshly-design-tokens`. Do not edit by hand. |
-
-AGPL-3.0 section 13 asks that users who interact with the program over a network can get its source. Hz runs entirely
-in the browser, and the page footer links to the source repository: <https://github.com/emptytown/moshly-Hz>.
 
 No fonts, analytics or CDN libraries are loaded at runtime. The interface asks for `Inter` and falls back to the system font stack.
 

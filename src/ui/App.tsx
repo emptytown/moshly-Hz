@@ -16,7 +16,6 @@ import { Strobe } from './Strobe';
 const MCORE_VERSION = /(\d+\.\d+\.\d+)\.tgz$/.exec(pkg.dependencies['@emptytown/mcore'])?.[1] ?? '';
 const smoothingWord = (v: number) => (v === 0 ? 'Raw' : v < 40 ? 'Light' : v <= 60 ? 'Default' : v < 100 ? 'Calm' : 'Smoothest');
 
-const SOURCE_URL = 'https://github.com/emptytown/moshly-Hz';
 /** Text readouts refresh at most this often so the digits stay readable: 20 a second when raw, 12 at the default, 4 when smoothest. */
 const uiHz = (smoothing: number) => Math.round(20 - 16 * smoothing / 100);
 
@@ -249,7 +248,7 @@ export function App() {
       </main>
 
       <footer>
-        Hz · free in the <a href="https://moshly.io" target={shell.hubLinkTarget}>Moshly</a> set · MCore {MCORE_VERSION} · A4 = {settings.a4} Hz · <a href={SOURCE_URL}>Source (AGPL)</a>
+        Hz · free in the <a href="https://moshly.io" target={shell.hubLinkTarget}>Moshly</a> set · A4 = {settings.a4} Hz<br />MCore {MCORE_VERSION}, Moshly's proprietary engine · © 2026 Moshly
       </footer>
 
       {sheet === 'mode' && <ModeSheet current={settings.tuningId} notation={settings.notation} onPick={(id) => { set({ tuningId: id }); setSheet(null); }} onClose={() => setSheet(null)} />}
