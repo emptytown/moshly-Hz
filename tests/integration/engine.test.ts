@@ -1,12 +1,12 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import { PitchEngine, RING_SIZE } from '../../src/engine/tonic/pitch';
+import { describe, expect, it } from 'vitest';
+import { TunerEngine, TUNER_RING as RING_SIZE } from '@emptytown/mcore/tuner';
 import { parseNote, hzFromMidi } from '../../src/tuner/notes';
 import { TUNINGS } from '../../src/tuner/tunings';
-import { nodeEssentia } from '../helpers/essentia-node';
 import { lastN, pluck } from '../helpers/synth';
 
-let E: Awaited<ReturnType<typeof nodeEssentia>>;
-beforeAll(async () => { E = await nodeEssentia(); });
+// Hz's tuner, now MCore's TunerEngine (tuner bridge): the same checks as when it ran on the Tonic engine.
+class PitchEngine extends TunerEngine { constructor(_e: unknown, sr: number) { super(sr); } }
+const E = null;
 const cents = (a: number, b: number) => 1200 * Math.log2(a / b);
 
 describe.each([44100, 48000])('pitch engine at %i Hz', (sr) => {

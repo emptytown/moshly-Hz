@@ -1,6 +1,6 @@
 import workletUrl from './capture.worklet.ts?worker&url';
 import type { WorkerIn, WorkerOut } from '../engine/hz.worker';
-import type { RawFrame } from '../engine/tonic/pitch';
+import type { TunerFrame as RawFrame } from '@emptytown/mcore/tuner';
 
 /** 'auto' follows the channel with the signal; 0 / 1 force input 1 / 2 (instrument on one input of an interface). */
 export type ChannelMode = 'auto' | 0 | 1;
@@ -39,7 +39,7 @@ export async function listInputs(): Promise<InputDevice[]> {
 }
 
 let worker: Worker | null = null;
-/** The worker (and with it the engine and its WASM) is created on the first "Start", never before. */
+/** The worker (and with it the engine) is created on the first "Start", never before. */
 const getWorker = () => (worker ??= new Worker(new URL('../engine/hz.worker.ts', import.meta.url)));
 
 export class MicError extends Error {

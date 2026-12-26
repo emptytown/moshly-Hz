@@ -1,7 +1,7 @@
 # Hz
 
 A free chromatic and string tuner in the [Moshly](https://moshly.io) set. It shows the **hertz**, the **predicted octave** and the
-**source quality** (% of input viability) of what you play. It runs on the **Tonic engine** (the same essentia.js WebAssembly core as
+**source quality** (% of input viability) of what you play. It runs on **MCore**, the Moshly audio engine (plain TypeScript, the same engine as
 [moshly-tonic](https://github.com/emptytown/moshly-tonic)) and works entirely in the browser: **no audio is uploaded or recorded**.
 Licensed AGPL-3.0 (see [Licence](#licence)).
 
@@ -35,11 +35,11 @@ Licensed AGPL-3.0 (see [Licence](#licence)).
 | Step | Where | What |
 |---|---|---|
 | Capture | `src/audio/capture.worklet.ts`, `src/audio/session.ts` | AudioWorklet on the audio thread, opened on the chosen device with up to 2 discrete channels. One channel (Auto = the one with the signal) goes as mono blocks of 1024 samples **straight to the worker** through a MessagePort. Echo cancellation, noise suppression and auto gain are switched off: they bend pitch. |
-| Coarse pitch | `src/engine/tonic/pitch.ts` | Tonic engine `PitchYinFFT` on the newest 4096 samples (8192 for notes under 90 Hz or unsure frames). |
+| Coarse pitch | MCore `TunerEngine` (`@emptytown/mcore/tuner`), run by `src/engine/hz.worker.ts` | YIN on the full band above 1 kHz, else YIN on a low-passed, decimated copy (30 Hz to 1 kHz) with an odd-partial octave check. |
 | Octave check | same | If the odd harmonics of the coarse pitch are missing, the real fundamental is an octave up. |
-| Fine pitch | same, `refineF0` | Our own code: a Hann window of about 12 periods (4096 to 16384 samples), zero-padded FFT through the engine, log-parabolic interpolation on the first five harmonics, weighted towards the low ones so string stiffness barely pulls the reading. |
+| Fine pitch | same, `refineF0` | A Hann window of about 12 periods (4096 to 16384 samples), zero-padded FFT, log-parabolic interpolation on the first five harmonics, weighted towards the low ones so string stiffness barely pulls the reading. |
 | Steady display | `src/tuner/tracker.ts` | Median of the last 5 frames; a change of more than 12 cents (pick attack, new note, a knock) is only followed after 3 agreeing frames; the last note is held for 1.6 s after it dies. |
-| Signal % | `quality()` in the tracker | 35 % periodicity (engine confidence), 30 % harmonicity (energy on the harmonics), 20 % stability (spread of recent frames), 15 % input level; clipping costs 15 points. Labelled Clean (75+), Usable (45+) or Weak. |
+| Signal % | `quality()` in the tracker | 35 % periodicity (YIN clarity), 30 % harmonicity (energy on the harmonics), 20 % stability (spread of recent frames), 15 % input level; clipping costs 15 points. Labelled Clean (75+), Usable (45+) or Weak. |
 | Strings | `src/tuner/tunings.ts` | Nearest string to the played pitch. Traditional instruments are matched **by note in any octave**, because their courses are often octave pairs or re-entrant, and sources disagree on octaves. |
 
 ### Measured accuracy
@@ -49,27 +49,15 @@ every open string of guitar 6/7 and bass 4/5 within **1 cent** (typically under 
 a nearly missing fundamental (55 Hz at 5 %) within 2 cents. In a real Chromium with a fake microphone (`scripts/e2e.mjs`): A2 shows 110.0 Hz, 0 cents;
 B0 of a 5-string bass shows 30.87 Hz. **These are synthetic signals; no figure for real instruments and phone microphones has been measured yet.**
 
-Worker cost on this container: about 4 ms per frame (coarse 1.5 ms + fine 2.3 ms).
+Worker cost on this container: 3 to 11 ms per frame (MCore 1.5.0; lowest notes cost most). The worker is 2.7 KB gzip, no WASM.
 
-## Tonic engine bridge
+## MCore
 
-The engine is **not** written here. It lives in `emptytown/moshly-tonic` under `engine/`
-and is copied into `src/engine/tonic/` (never edit that folder; CI rejects hand edits). `src/engine/tonic/engine.lock.json` records the
-Tonic commit and engine version, which the footer shows.
-
-| How it updates | |
-|---|---|
-| Automatic | `.github/workflows/sync-tonic-engine.yml` runs **daily**, and **at once** when Tonic changes `engine/**` (Tonic sends a `repository_dispatch`). |
-| Safety | It copies the engine, aligns `essentia.js` with Tonic, then runs Hz's tests, build, size budget and the browser check. Only if all pass does it open the PR `Tonic engine → x.y.z`. |
-| Merge | Merge the PR to deploy. Set the repository variable `TONIC_ENGINE_AUTOMERGE` to `true` to merge such PRs automatically. |
-| By hand | Actions → Sync Tonic engine → Run (any Tonic branch, tag or commit), or locally `node scripts/sync-engine.mjs [--ref <ref> \| --dir ../moshly-tonic]`. |
-
-One-time setup:
-1. In moshly-Hz: Settings → Actions → General → allow GitHub Actions to **create pull requests**.
-2. In moshly-tonic: secret `MOSHLY_DISPATCH_TOKEN` (fine-grained token, only `emptytown/moshly-Hz`, *Contents: read and write*) for the instant trigger.
-3. Optional: the repository variable `TONIC_ENGINE_REF` makes the daily run follow another Tonic branch instead of its default one.
-
-A PR is opened only when the engine files or the essentia.js version actually change; other Tonic commits are ignored.
+The tuner is **MCore**, the Moshly audio engine: our own code, plain TypeScript, no third-party analysis library (source in `emptytown/moshly-modules`).
+Hz uses its **tuner bridge** only (`@emptytown/mcore/tuner`); the footer shows the version.
+As in Tonic, `package.json` pins it to one package file, `vendor/emptytown-mcore-<version>.tgz`, so installing needs no token.
+To take a new MCore: read its `CHANGELOG.md`, put the new file in `vendor/` (remove the old one), point `package.json` at it, `pnpm install`,
+`pnpm test`, `pnpm build`, the e2e check.
 
 ## Load and privacy rules
 
@@ -77,15 +65,14 @@ A PR is opened only when the engine files or the essentia.js version actually ch
 |---|---|
 | Analysis only on the device | AudioWorklet → Web Worker. No backend, static files only. |
 | Moshly login | Needed, like every Moshly app. `src/main.tsx` starts the tuner only after `MoshlyGate` (`src/lib/moshlyGate.ts`, copied from `emptytown/moshly-modules`, do not edit the copy): it redeems the one-time `?token=` from moshly.io (the only call to another site, hence `connect-src https://moshly.io`), refuses a token issued for another app and keeps the user for 7 days. Signed out, it goes to `https://moshly.io/app?app=hz`. On localhost it runs without an account. |
-| No network while tuning | The engine and its WASM are fetched on the first **Start**; after that, zero requests (asserted in `scripts/e2e.mjs`). |
+| No network while tuning | The worker with the engine is fetched on the first **Start**; after that, zero requests (asserted in `scripts/e2e.mjs`). |
 | Microphone | Only after the Start button. Stopped when the tab is hidden. `Permissions-Policy: microphone=(self "https://moshly.io")`; inside the Moshly frame the iframe also needs `allow="microphone"`. |
-| Strict CSP | `public/_headers`: the page has no eval; only the pitch worker gets `'unsafe-eval' 'wasm-unsafe-eval'` (Emscripten embind needs it), as in Tonic. |
+| Strict CSP | `public/_headers`: no eval and no WebAssembly, in the page or in the pitch worker. |
 | Storage | Settings only, in `localStorage`. Never audio. |
 
 ## Stack
 
-Same as Tonic: **Vite 8 + TypeScript 7 + Preact 11**, **essentia.js 0.1.3** (the Tonic engine, AGPL-3.0), **Vitest 5**, Playwright + Chromium for the end-to-end check.
-The engine (loader, Worker `document` shim, typed essentia surface, pitch tracker) is the shared Tonic engine, vendored in `src/engine/tonic/`.
+**Vite 8 + TypeScript 7 + Preact 11**, **MCore** (`@emptytown/mcore`, tuner bridge), **Vitest 5**, Playwright + Chromium for the end-to-end check.
 
 ## Build, test, run
 
@@ -108,9 +95,8 @@ node scripts/e2e.mjs fixtures [screenshots-dir]
 
 | Measure | Result |
 |---|---|
-| Initial bundle, gzip (HTML + JS + CSS, no worker, no WASM) | **27.3 KB** (budget 150 KB) |
-| Pitch worker, gzip (lazy) | 45.3 KB |
-| WASM engine, gzip (lazy, cached, shared file with Tonic) | 527 KB |
+| Initial bundle, gzip (HTML + JS + CSS, no worker, no WASM) | **28.0 KB** (budget 150 KB) |
+| Pitch worker, gzip (lazy) | 2.6 KB |
 | Start tap to first reading, fake mic, warm container | about 0.4 to 1.2 s |
 
 ## Tunings to check with players
@@ -135,6 +121,5 @@ microphone permission and cache rules. Keep the project static (do not let `wran
 
 ## Licence
 
-AGPL-3.0-only, because the Tonic engine (essentia.js) is AGPL-3.0. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
-The tuning logic, the fine-pitch refinement and the UI are our own code, but they ship together with the engine,
-so the whole app is AGPL. It cannot be closed-source while it bundles essentia.js.
+AGPL-3.0-only (see `LICENSE`). Hz was AGPL because it bundled essentia.js; it no longer does, since the tuner is MCore, our
+own code. Changing the licence is a decision for the owners; until then this repository stays AGPL-3.0.
