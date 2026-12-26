@@ -45,6 +45,17 @@ describe.each([44100, 48000])('pitch engine at %i Hz', (sr) => {
     expect(Math.abs(cents(r.hz, 55))).toBeLessThan(2);
   });
 
+  it('reads the bass E string through a phone microphone (stiff string, first two partials lost, noise)', () => {
+    const engine = new PitchEngine(E, sr);
+    // removing the two lowest partials of the same pluck is what a steep low-cut does
+    const x = pluck(41.2, 0.6, sr, { harmonics: 12, inharmonicity: 0.0003, noise: 0.004 });
+    const low = pluck(41.2, 0.6, sr, { harmonics: 2, inharmonicity: 0.0003 });
+    for (let end = Math.round(0.4 * sr); end <= x.length; end += 1024) {
+      const r = engine.analyse(lastN(x.map((v, i) => v - 0.99 * low[i]).subarray(0, end), RING_SIZE));
+      expect(Math.abs(cents(r.hz, 41.2 * Math.sqrt(1.0003)))).toBeLessThan(2);
+    }
+  });
+
   it('reports silence and noise as unvoiced, with low quality inputs', () => {
     const engine = new PitchEngine(E, sr);
     expect(engine.analyse(new Float32Array(RING_SIZE)).voiced).toBe(false);
