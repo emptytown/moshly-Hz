@@ -14,7 +14,7 @@
     "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
-    "@emptytown/mcore": "file:vendor/emptytown-mcore-1.6.0.tgz",
+    "@emptytown/mcore": "file:vendor/emptytown-mcore-1.7.0.tgz",
     "preact": "^11.2.0"
   },
   "devDependencies": {

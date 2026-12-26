@@ -6,7 +6,7 @@ Hz is proprietary (see `LICENSE`). Its tuner is MCore, our own code. It bundles 
 
 | Component | Version | Licence | Notes |
 |---|---|---|---|
-| MCore (`@emptytown/mcore`) | 1.6.0 | Moshly, proprietary | The tuner (tuner bridge). Our own code. |
+| MCore (`@emptytown/mcore`) | 1.7.0 | Moshly, proprietary | The tuner (tuner bridge). Our own code. |
 | [Preact](https://preactjs.com) | 11.2.0 | MIT | UI rendering. |
 | Moshly design tokens (`src/styles/tokens.css`) | copy | same organisation | Colour tokens copied from `emptytown/moshly-design-tokens`. Do not edit by hand. |
 
