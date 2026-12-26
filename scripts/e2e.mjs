@@ -46,7 +46,7 @@ const stringMode = (id) => `localStorage.setItem('moshly-hz:settings:v1', JSON.s
   const { browser, page, requests, errors } = await open('a2-110.wav');
   const csp = (await page.request.get(URL)).headers()['content-security-policy'] ?? '';
   if (/unsafe-eval/.test(csp) || !/script-src 'self'/.test(csp)) fail('page CSP is not strict: ' + csp); else ok('page CSP is strict (no eval)');
-  if (requests.some((u) => /wasm|worker/.test(u))) fail('engine loaded before Start'); else ok('engine and WASM are lazy (not loaded before Start)');
+  if (requests.some((u) => /wasm|worker/.test(u))) fail('engine loaded before Start'); else ok('engine is lazy (not loaded before Start)');
   const t0 = Date.now();
   await page.getByRole('button', { name: 'Start tuning' }).click();
   const t = await waitFor(page, /110\.\d Hz/);
@@ -162,7 +162,7 @@ for (const [file, still] of [['a2-110.wav', true], ['b2-126.wav', false]]) {
   } else console.log('     note: this Chromium delivered the fake input as mono, channel picker not shown');
   if (shots) await page.screenshot({ path: path.join(shots, '6-interface-input2.png') });
   const foot = await page.locator('footer').innerText();
-  if (!/Tonic engine \d+\.\d+\.\d+/.test(foot)) fail('engine version missing in footer'); else ok('footer shows ' + /Tonic engine [\d.]+/.exec(foot)[0]);
+  if (!/MCore \d+\.\d+\.\d+/.test(foot)) fail('engine version missing in footer'); else ok('footer shows ' + /MCore [\d.]+/.exec(foot)[0]);
   await browser.close();
 }
 
