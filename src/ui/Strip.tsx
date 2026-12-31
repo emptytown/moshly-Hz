@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { t } from '../lib/lang';
 import { LOOK_EVENT, cssVar as css } from '../lib/look';
 import { noteParts, type Notation } from '../tuner/notes';
 
@@ -129,7 +130,7 @@ export function Strip({ live, notation }: { live: { current: StripTarget }; nota
     return () => { cancelAnimationFrame(raf); ro.disconnect(); removeEventListener(LOOK_EVENT, onLook); };
   }, []);
 
-  return <canvas ref={canvas} class="strip" role="img" aria-label="Pitch ruler. The played pitch sits under the centre needle." />;
+  return <canvas ref={canvas} class="strip" role="img" aria-label={t('Pitch ruler. The played pitch sits under the centre needle.')} />;
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

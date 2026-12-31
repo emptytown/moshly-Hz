@@ -28,6 +28,9 @@ Proprietary (see [Licence](#licence)).
 - **Look:** Hz follows the one chosen in Moshly (Neo Brut or Legacy Purple, day or night) through the `moshly_skin` / `moshly_theme` cookies
   (`src/lib/look.ts`) and has no picker of its own. `src/styles/app.css` draws Legacy at night, `skins.css` the other three. Use the colour roles there,
   never fixed colours. `src/styles/moshly.css`, `moshlySkins.ts` and `moshlyShell.ts` are vendored copies: do not edit them.
+- **Language:** English, or Portuguese for whoever chose it in Moshly (cookie `moshly_lang`, package `@emptytown/moshly-lang` in `vendor/`); no picker here.
+  Write a text in English where it is used, as `t('String {n}', { n })`, and its Portuguese in `src/lib/pt.ts`; `pnpm check:lang` fails when one is missing.
+  The tunings stay in English in `tunings.ts` and are translated as they are shown (`src/tuner/tuningText.ts`). Notes keep the names chosen in Settings.
 - **No dB anywhere.** The level of the input only feeds the signal %, it is never shown as a meter.
 
 ## How the reading works
@@ -82,6 +85,7 @@ Node 22 and pnpm 10.
 pnpm install
 pnpm test          # unit + engine tests on synthetic audio, no network
 pnpm build         # type-check + production build into dist/
+pnpm check:lang    # every text has its Portuguese
 pnpm size          # bundle budget report
 pnpm preview       # serve dist/ on :4173 (the microphone needs localhost or HTTPS)
 ```
