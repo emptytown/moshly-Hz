@@ -1,4 +1,5 @@
 import type { TunerFrame as RawFrame } from '@emptytown/mcore/tuner';
+import { t } from '../lib/lang';
 import { midiFromHz } from './notes';
 
 export interface Reading {
@@ -103,4 +104,4 @@ export function quality(f: RawFrame, spreadCents: number): number {
   return Math.round(100 * Math.max(0, Math.min(1, q)));
 }
 
-export const qualityWord = (q: number): string => (q >= 75 ? 'Clean' : q >= 45 ? 'Usable' : 'Weak');
+export const qualityWord = (q: number): string => (q >= 75 ? t('Clean') : q >= 45 ? t('Usable') : t('Weak'));
