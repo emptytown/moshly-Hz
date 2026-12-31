@@ -9,9 +9,10 @@
   Permissions-Policy: microphone=(self "https://moshly.io"), camera=(), geolocation=(), interest-cohort=()
   Cache-Control: public, max-age=0, must-revalidate
 
-# Hashed build output never changes under the same name.
+# Hashed build output. Not "immutable": while a deploy is going out, Pages can answer a new file with index.html, and a
+# year of cache would keep that page in place of the script.
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=14400, must-revalidate
 
 # The pitch worker runs MCore (plain JavaScript): it needs no eval and no WebAssembly, so it gets the same strict policy.
 /assets/hz.worker-*
