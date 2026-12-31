@@ -1,6 +1,7 @@
 import workletUrl from './capture.worklet.ts?worker&url';
 import type { WorkerIn, WorkerOut } from '../engine/hz.worker';
 import type { TunerFrame as RawFrame } from '@emptytown/mcore/tuner';
+import { t } from '../lib/lang';
 
 /** 'auto' follows the channel with the signal; 0 / 1 force input 1 / 2 (instrument on one input of an interface). */
 export type ChannelMode = 'auto' | 0 | 1;
@@ -35,7 +36,7 @@ export async function listInputs(): Promise<InputDevice[]> {
   const all = await navigator.mediaDevices.enumerateDevices();
   return all
     .filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications')
-    .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Input ${i + 1}`, kind: !MIC.test(d.label) && LINE.test(d.label) ? 'line' as const : 'mic' as const }));
+    .map((d, i) => ({ deviceId: d.deviceId, label: d.label || t('Input {n}', { n: i + 1 }), kind: !MIC.test(d.label) && LINE.test(d.label) ? 'line' as const : 'mic' as const }));
 }
 
 let worker: Worker | null = null;
@@ -51,9 +52,9 @@ export class MicError extends Error {
  * Processing flags are off on purpose: echo cancellation, noise suppression and auto gain all bend pitch and level.
  */
 export async function startSession(onFrame: (f: RawFrame) => void, onError: (e: Error) => void, opts: SessionOptions = { deviceId: null, channel: 'auto' }): Promise<Session> {
-  if (!navigator.mediaDevices?.getUserMedia) throw new MicError('unsupported', 'This browser cannot use the microphone. Open Hz over HTTPS in a current browser.');
+  if (!navigator.mediaDevices?.getUserMedia) throw new MicError('unsupported', t('This browser cannot use the microphone. Open Hz over HTTPS in a current browser.'));
   const ctx = new AudioContext({ latencyHint: 'interactive' });
-  if (!ctx.audioWorklet) { void ctx.close(); throw new MicError('unsupported', 'This browser has no AudioWorklet. Update it to use Hz.'); }
+  if (!ctx.audioWorklet) { void ctx.close(); throw new MicError('unsupported', t('This browser has no AudioWorklet. Update it to use Hz.')); }
   const resumed = ctx.resume();
 
   // channelCount ideal 2: interfaces deliver both inputs, phones and laptops still give their single mic.
@@ -72,14 +73,14 @@ export async function startSession(onFrame: (f: RawFrame) => void, onError: (e: 
   } catch (e) {
     void ctx.close();
     const name = (e as DOMException)?.name;
-    if (name === 'NotAllowedError' || name === 'SecurityError') throw new MicError('denied', 'Microphone access was refused. Allow it in the browser settings for this site and try again.');
-    if (name === 'NotReadableError') throw new MicError('no-mic', 'The input is busy in another app. Close it there and try again.');
-    throw new MicError('no-mic', 'No microphone or audio input was found.');
+    if (name === 'NotAllowedError' || name === 'SecurityError') throw new MicError('denied', t('Microphone access was refused. Allow it in the browser settings for this site and try again.'));
+    if (name === 'NotReadableError') throw new MicError('no-mic', t('The input is busy in another app. Close it there and try again.'));
+    throw new MicError('no-mic', t('No microphone or audio input was found.'));
   }
   const track = stream.getAudioTracks()[0];
   const settings = track?.getSettings?.() ?? {};
 
-  const stopAll = () => { stream.getTracks().forEach((t) => t.stop()); void ctx.close(); };
+  const stopAll = () => { stream.getTracks().forEach((x) => x.stop()); void ctx.close(); };
   try {
     await resumed;
     await ctx.audioWorklet.addModule(workletUrl);
@@ -88,7 +89,8 @@ export async function startSession(onFrame: (f: RawFrame) => void, onError: (e: 
     const node = new AudioWorkletNode(ctx, 'hz-capture', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
       channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete',
-      processorOptions: { channel: opts.channel },
+      // A forced input belongs to the interface it was chosen on: a fallback or mono input has nothing on input 2.
+      processorOptions: { channel: fellBack || settings.channelCount === 1 ? 'auto' : opts.channel },
     });
     node.port.onmessage = (e: MessageEvent<{ channels?: number }>) => { if (e.data.channels) opts.onChannels?.(e.data.channels); };
     src.connect(node);
@@ -106,18 +108,18 @@ export async function startSession(onFrame: (f: RawFrame) => void, onError: (e: 
         else { const err = new MicError('engine', m.message); reject(err); onError(err); }
       };
       w.onmessage = onMsg;
-      w.onerror = (e) => { const err = new MicError('engine', e.message || 'The pitch engine crashed.'); reject(err); onError(err); };
+      w.onerror = (e) => { const err = new MicError('engine', e.message || t('The pitch engine crashed.')); reject(err); onError(err); };
       const start: WorkerIn = { type: 'start', sampleRate: ctx.sampleRate, port: channel.port2 };
       w.postMessage(start, [channel.port2]);
     });
 
     // An unplugged interface ends the track: report it so the page can fall back to another input.
-    track?.addEventListener('ended', () => onError(new MicError('no-mic', 'The audio input was disconnected.')));
+    track?.addEventListener('ended', () => onError(new MicError('no-mic', t('The audio input was disconnected.'))));
 
     return {
       sampleRate: ctx.sampleRate,
       deviceId: (settings.deviceId as string | undefined) ?? null,
-      label: track?.label || 'Default input',
+      label: track?.label || t('Default input'),
       fellBack,
       setChannel(mode: ChannelMode) { node.port.postMessage({ channel: mode }); },
       stop() {

@@ -25,6 +25,8 @@ export interface MoshlyGateOptions {
   sessionDays?: number;
   /** Let the app run without an account on these hosts. Default localhost and 127.0.0.1. */
   devHosts?: string[];
+  /** The language of its few messages. Default English. */
+  lang?: "en" | "pt";
 }
 
 export type MoshlyGateResult =
@@ -34,12 +36,34 @@ export type MoshlyGateResult =
 
 interface Stored {
   user: MoshlyGateUser;
+  /** For the app's own endpoints on the hub, when it has them (`appToken` from sso/verify). */
+  appToken?: string;
   expiresAt: number;
 }
+
+type SignedIn = Pick<Stored, "user" | "appToken"> & { peekEndsAt?: number };
+
+const TEXTS = {
+  en: {
+    expired: "This sign-in link has expired. Open the app from Moshly again.",
+    otherApp: "This sign-in was for another app. Open the app from Moshly again.",
+    offline: "Could not reach Moshly. Check your connection and try again.",
+    signedOut: "Sign in to Moshly to use this app.",
+    signIn: "Sign in with Moshly",
+  },
+  pt: {
+    expired: "Este link de entrada já expirou. Abre a tool outra vez a partir do Moshly.",
+    otherApp: "Esta entrada era para outra tool. Abre a tool outra vez a partir do Moshly.",
+    offline: "Não foi possível chegar ao Moshly. Verifica a ligação e tenta outra vez.",
+    signedOut: "Inicia sessão no Moshly para usares esta tool.",
+    signIn: "Iniciar sessão com o Moshly",
+  },
+};
 
 const REAUTH_MIN_INTERVAL_MS = 30_000;
 
 export function createMoshlyGate(options: MoshlyGateOptions) {
+  const t = TEXTS[options.lang ?? "en"];
   const app = options.app;
   const hubUrl = (options.hubUrl || "https://moshly.io").replace(/\/+$/, "");
   const hubOrigin = new URL(hubUrl).origin;
@@ -57,19 +81,23 @@ export function createMoshlyGate(options: MoshlyGateOptions) {
     inShell = true;
   }
 
-  function read(): MoshlyGateUser | null {
+  function readStored(): Stored | null {
     try {
       const s = JSON.parse(localStorage.getItem(key) || "null") as Stored | null;
-      if (s?.user?.id && typeof s.expiresAt === "number" && s.expiresAt > Date.now()) return s.user;
+      if (s?.user?.id && typeof s.expiresAt === "number" && s.expiresAt > Date.now()) return s;
     } catch {
       // storage blocked or bad JSON
     }
     return null;
   }
 
-  function write(user: MoshlyGateUser) {
+  const read = (): MoshlyGateUser | null => readStored()?.user ?? null;
+
+  function write({ user, appToken, peekEndsAt }: SignedIn) {
+    // Opened from the 24-hour Peek: the session ends with it.
+    const expiresAt = Math.min(Date.now() + sessionMs, peekEndsAt ?? Infinity);
     try {
-      localStorage.setItem(key, JSON.stringify({ user, expiresAt: Date.now() + sessionMs } satisfies Stored));
+      localStorage.setItem(key, JSON.stringify({ user, appToken, expiresAt } satisfies Stored));
     } catch {
       // storage blocked: the gate asks again on the next visit
     }
@@ -84,7 +112,7 @@ export function createMoshlyGate(options: MoshlyGateOptions) {
     return token;
   }
 
-  async function redeem(token: string): Promise<MoshlyGateUser | string> {
+  async function redeem(token: string): Promise<SignedIn | string> {
     try {
       const res = await fetch(`${hubUrl}/api/auth/sso/verify`, {
         method: "POST",
@@ -92,13 +120,17 @@ export function createMoshlyGate(options: MoshlyGateOptions) {
         body: JSON.stringify({ token }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.success || !data.user?.id) return "This sign-in link has expired. Open the app from Moshly again.";
+      if (!res.ok || !data?.success || !data.user?.id) return t.expired;
       // The hub says which app it issued the token for; refuse another app's token.
-      if (data.app !== app) return "This sign-in was for another app. Open the app from Moshly again.";
+      if (data.app !== app) return t.otherApp;
       const u = data.user;
-      return { id: String(u.id), email: u.email ?? undefined, name: u.name ?? undefined, plan: u.plan ?? undefined };
+      return {
+        user: { id: String(u.id), email: u.email ?? undefined, name: u.name ?? undefined, plan: u.plan ?? undefined },
+        appToken: data.appToken ?? undefined,
+        peekEndsAt: data.peekEndsAt ?? undefined,
+      };
     } catch {
-      return "Could not reach Moshly. Check your connection and try again.";
+      return t.offline;
     }
   }
 
@@ -120,6 +152,8 @@ export function createMoshlyGate(options: MoshlyGateOptions) {
     signInUrl,
     /** The signed-in user on this device, or null. */
     user: read,
+    /** Bearer token for this app's own endpoints on the hub, or null if it has none. Refused (401): signOut(), then ensure(). */
+    appToken: (): string | null => readStored()?.appToken ?? null,
     /**
      * Call before showing the app. "ok": go on. "redirecting": the page is
      * leaving for Moshly (or the frame is signing in again), show nothing.
@@ -131,7 +165,7 @@ export function createMoshlyGate(options: MoshlyGateOptions) {
         const result = await redeem(token);
         if (typeof result !== "string") {
           write(result);
-          return { status: "ok", user: result };
+          return { status: "ok", user: result.user };
         }
         return { status: "error", message: result };
       }
@@ -140,7 +174,7 @@ export function createMoshlyGate(options: MoshlyGateOptions) {
       if (devHosts.includes(window.location.hostname)) return { status: "ok", user: { id: "local", name: "Local" } };
       return signIn()
         ? { status: "redirecting" }
-        : { status: "error", message: "Sign in to Moshly to use this app." };
+        : { status: "error", message: t.signedOut };
     },
     /**
      * Replaces the page with a short message and a "Sign in with Moshly" link,
@@ -155,7 +189,7 @@ export function createMoshlyGate(options: MoshlyGateOptions) {
       p.textContent = message;
       const a = document.createElement("a");
       a.href = signInUrl;
-      a.textContent = "Sign in with Moshly";
+      a.textContent = t.signIn;
       a.style.cssText = "padding:10px 18px;border:2px solid #fff;color:#fff;font-weight:700;text-decoration:none";
       if (inShell) {
         a.target = "_top";
