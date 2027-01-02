@@ -26,7 +26,7 @@ export interface MoshlyGateOptions {
   /** Let the app run without an account on these hosts. Default localhost and 127.0.0.1. */
   devHosts?: string[];
   /** The language of its few messages. Default English. */
-  lang?: "en" | "pt";
+  lang?: "en" | "pt" | "es";
 }
 
 export type MoshlyGateResult =
@@ -57,6 +57,13 @@ const TEXTS = {
     offline: "Não foi possível chegar ao Moshly. Verifica a ligação e tenta outra vez.",
     signedOut: "Inicia sessão no Moshly para usares esta tool.",
     signIn: "Iniciar sessão com o Moshly",
+  },
+  es: {
+    expired: "Este enlace de acceso ha caducado. Abre la herramienta otra vez desde Moshly.",
+    otherApp: "Este acceso era para otra herramienta. Abre la herramienta otra vez desde Moshly.",
+    offline: "No se ha podido conectar con Moshly. Comprueba la conexión e inténtalo otra vez.",
+    signedOut: "Inicia sesión en Moshly para usar esta herramienta.",
+    signIn: "Iniciar sesión con Moshly",
   },
 };
 
