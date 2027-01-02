@@ -1,4 +1,4 @@
-// Every text of the interface has its Portuguese in src/lib/pt.ts, with the same {values}. Run with `pnpm check:lang`.
+// Every text of the interface has its Portuguese in src/lib/pt.ts and its Spanish in src/lib/es.ts, with the same {values}. Run with `pnpm check:lang`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,9 +18,12 @@ const each = (node, visit) => {
 };
 const textOf = (node) => (node.type === 'Literal' && typeof node.value === 'string' ? node.value : null);
 
-const portuguese = new Map();
-each(read(join(src, 'lib/pt.ts')).program, (node) => {
-  if (node.type === 'Property' && textOf(node.value) !== null) portuguese.set(textOf(node.key) ?? node.key.name, textOf(node.value));
+const languages = Object.entries({ Portuguese: 'pt', Spanish: 'es' }).map(([name, file]) => {
+  const texts = new Map();
+  each(read(join(src, `lib/${file}.ts`)).program, (node) => {
+    if (node.type === 'Property' && textOf(node.value) !== null) texts.set(textOf(node.key) ?? node.key.name, textOf(node.value));
+  });
+  return { name, texts };
 });
 
 const used = new Map();
@@ -37,7 +40,7 @@ for (const entry of readdirSync(src, { recursive: true, withFileTypes: true })) 
 }
 
 const values = (text) => (text.match(/\{\w+\}/g) ?? []).sort().join();
-const wrong = [...used].flatMap(([text, where]) => (!portuguese.has(text) ? [`${where}  no Portuguese for: ${text}`] : values(text) !== values(portuguese.get(text)) ? [`${where}  other {values} in: ${portuguese.get(text)}`] : []));
+const wrong = languages.flatMap(({ name, texts }) => [...used].flatMap(([text, where]) => (!texts.has(text) ? [`${where}  no ${name} for: ${text}`] : values(text) !== values(texts.get(text)) ? [`${where}  other {values} in: ${texts.get(text)}`] : [])));
 if (wrong.length) { console.error(wrong.join('\n')); process.exit(1); }
-console.log(`${used.size} texts, all in Portuguese.`);
-if (process.argv.includes('--unused')) console.log([...portuguese.keys()].filter((text) => !used.has(text)).join('\n'));
+console.log(`${used.size} texts, all in Portuguese and Spanish.`);
+if (process.argv.includes('--unused')) for (const { name, texts } of languages) console.log([...texts.keys()].filter((text) => !used.has(text)).map((text) => `${name}: ${text}`).join('\n'));
